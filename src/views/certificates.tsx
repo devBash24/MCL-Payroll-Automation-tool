@@ -1,0 +1,171 @@
+import React, { useState } from 'react';
+import { CertificateHeader } from '../components/certificate/CertificateHeader';
+import { CertificateTable, CertificateRow } from '../components/certificate/CertificateTable';
+import { EmployeeFormModal } from '../components/certificate/EmployeeFormModal';
+import { DeleteConfirmModal } from '../components/certificate/DeleteConfirmModal';
+import { useAppContext } from '../context/appContext';
+import { useToast } from '../context/toastContext';
+import useCertificates from '../hooks/useCertificates';
+import type { IAppData } from '../types/types';
+
+export const CertificatesView: React.FC = () => {
+  const { data, addEmployee, updateEmployee, deleteEmployee } = useAppContext();
+  const toast = useToast();
+  
+  const {
+    data: certificateData,
+    filters,
+    sort,
+    pagination,
+    companies,
+    updateFilters,
+    updateSort,
+    updatePage,
+    updatePageSize
+  } = useCertificates(data);
+
+  // Modal states
+  const [showEmployeeModal, setShowEmployeeModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [selectedEmployee, setSelectedEmployee] = useState<IAppData | null>(null);
+
+  // Handlers
+  const handleAddEmployee = () => {
+    setSelectedEmployee(null);
+    setShowEmployeeModal(true);
+  };
+
+  const handleEditEmployee = (employeeId: string) => {
+    const employee = data.find(emp => emp.id === employeeId);
+    if (employee) {
+      setSelectedEmployee(employee);
+      setShowEmployeeModal(true);
+    }
+  };
+
+  const handleDeleteEmployee = (employeeId: string) => {
+    const employee = data.find(emp => emp.id === employeeId);
+    if (employee) {
+      setSelectedEmployee(employee);
+      setShowDeleteModal(true);
+    }
+  };
+
+  const handleSaveEmployee = async (employee: IAppData) => {
+    try {
+      if (selectedEmployee) {
+        await updateEmployee(employee);
+        toast.success('Employee Updated', `${employee.first_name} ${employee.last_name} has been updated successfully.`);
+      } else {
+        await addEmployee(employee);
+        toast.success('Employee Added', `${employee.first_name} ${employee.last_name} has been added successfully.`);
+      }
+    } catch (error) {
+      console.error('Failed to save employee:', error);
+      toast.error('Save Failed', 'Failed to save employee. Please try again.');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (selectedEmployee) {
+      try {
+        await deleteEmployee(selectedEmployee.id);
+        toast.success('Employee Deleted', `${selectedEmployee.first_name} ${selectedEmployee.last_name} has been deleted successfully.`);
+        setShowDeleteModal(false);
+        setSelectedEmployee(null);
+      } catch (error) {
+        console.error('Failed to delete employee:', error);
+        toast.error('Delete Failed', 'Failed to delete employee. Please try again.');
+      }
+    }
+  };
+
+  const handleExportData = () => {
+    try {
+      const csvContent = [
+        'First Name,Last Name,Company,Certificate Number',
+        ...data.map(emp => 
+          `${emp.first_name},${emp.last_name},${emp.company},"${emp.cert_number || ''}"`
+        )
+      ].join('\n');
+      
+      const blob = new Blob([csvContent], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.setAttribute('hidden', '');
+      a.setAttribute('href', url);
+      a.setAttribute('download', 'employees.csv');
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+      
+      toast.success('Export Complete', `Successfully exported ${data.length} employees to CSV.`);
+    } catch (error) {
+      console.error('Failed to export data:', error);
+      toast.error('Export Failed', 'Failed to export data. Please try again.');
+    }
+  };
+
+  // Transform app data to certificate rows
+  const rows: CertificateRow[] = certificateData.map(item => ({
+    id: item.id,
+    firstName: item.first_name,
+    lastName: item.last_name,
+    company: item.company,
+    certificateNo: item.cert_number || ''
+  }));
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <CertificateHeader 
+        onAddEmployee={handleAddEmployee}
+        onExportData={handleExportData}
+      />
+      <CertificateTable
+        rows={rows}
+        page={pagination.page}
+        pageSize={pagination.pageSize}
+        total={pagination.total}
+        totalPages={pagination.totalPages}
+        hasNext={pagination.hasNext}
+        hasPrev={pagination.hasPrev}
+        companies={companies}
+        filters={filters}
+        sort={sort}
+        isLoading={false}
+        onPageChange={updatePage}
+        onSortChange={(sortBy, sortOrder) => updateSort({ sortBy, sortOrder })}
+        onFilterChange={updateFilters}
+        onEdit={handleEditEmployee}
+        onDelete={handleDeleteEmployee}
+      />
+
+      {/* Employee Form Modal */}
+      <EmployeeFormModal
+        isOpen={showEmployeeModal}
+        onClose={() => {
+          setShowEmployeeModal(false);
+          setSelectedEmployee(null);
+        }}
+        onSave={handleSaveEmployee}
+        employee={selectedEmployee}
+        companies={companies}
+        existingEmployees={data}
+      />
+
+      {/* Delete Confirmation Modal */}
+      <DeleteConfirmModal
+        isOpen={showDeleteModal}
+        onClose={() => {
+          setShowDeleteModal(false);
+          setSelectedEmployee(null);
+        }}
+        onConfirm={handleConfirmDelete}
+        employee={selectedEmployee}
+      />
+    </div>
+  );
+};
+
+export default CertificatesView;

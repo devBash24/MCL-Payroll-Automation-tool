@@ -1,0 +1,103 @@
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { IPayrollFile, IPayrollRow, IPayrollSummary } from '../types/types';
+
+type WizardStep = 1 | 2 | 3 | 4;
+
+interface IPayrollContext {
+  files: IPayrollFile[];
+  step: WizardStep;
+  summary: IPayrollSummary;
+  addFiles: (paths: string[]) => void;
+  removeFile: (id: string) => void;
+  clearAll: () => void;
+  parseAll: () => Promise<void>;
+  parseOne: (id: string) => Promise<void>;
+  nextStep: () => void;
+  prevStep: () => void;
+}
+
+const PayrollContext = createContext<IPayrollContext | null>(null);
+
+const genId = () => Math.random().toString(36).slice(2);
+
+export const PayrollProvider = ({ children }: { children: React.ReactNode }) => {
+  const [files, setFiles] = useState<IPayrollFile[]>([]);
+  const [step, setStep] = useState<WizardStep>(1);
+
+  const addFiles = useCallback((paths: string[]) => {
+    setFiles((prev) => {
+      const remaining = 5 - prev.length;
+      const toAdd = paths.slice(0, remaining).map((p) => ({
+        id: genId(),
+        name: p.split(/[/\\]/).pop() || p,
+        path: p,
+        status: 'queued' as const,
+      }));
+      return [...prev, ...toAdd];
+    });
+  }, []);
+
+  const removeFile = useCallback((id: string) => {
+    setFiles((prev) => prev.filter((f) => f.id !== id));
+  }, []);
+
+  const clearAll = useCallback(() => {
+    setFiles([]);
+    setStep(1);
+  }, []);
+
+  const computeSummary = useCallback((rowsList: IPayrollRow[]): IPayrollSummary => {
+    return rowsList.reduce(
+      (acc, r) => ({
+        total_employee: acc.total_employee + 1,
+        total_salary: acc.total_salary + (r.salary || 0),
+        total_ee: acc.total_ee + (r.ee || 0),
+        total_er: acc.total_er + (r.er || 0),
+        total_contributions: acc.total_contributions + (r.total_contribution || 0),
+      }),
+      { total_employee: 0, total_salary: 0, total_ee: 0, total_er: 0, total_contributions: 0 }
+    );
+  }, []);
+
+  const parseOne = useCallback(async (id: string) => {
+    setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'processing', message: undefined } : f)));
+    try {
+      const target = files.find((f) => f.id === id);
+      if (!target) return;
+      const data: IPayrollRow[] = await (window as any).api?.parseCsvData(target.path);
+      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'done', rows: data } : f)));
+    } catch (err: any) {
+      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error', message: String(err?.message || err) } : f)));
+    }
+  }, [files]);
+
+  const parseAll = useCallback(async () => {
+    for (const f of files) {
+      // eslint-disable-next-line no-await-in-loop
+      await parseOne(f.id);
+    }
+    setStep(3);
+  }, [files, parseOne]);
+
+  const nextStep = () => setStep((s) => Math.min(4, (s + 1) as WizardStep));
+  const prevStep = () => setStep((s) => Math.max(1, (s - 1) as WizardStep));
+
+  const summary = useMemo(() => {
+    const allRows = files.flatMap((f) => f.rows || []);
+    return computeSummary(allRows);
+  }, [files, computeSummary]);
+
+  return (
+    <PayrollContext.Provider
+      value={{ files, step, summary, addFiles, removeFile, clearAll, parseAll, parseOne, nextStep, prevStep }}
+    >
+      {children}
+    </PayrollContext.Provider>
+  );
+};
+
+export const usePayroll = () => {
+  const ctx = useContext(PayrollContext);
+  if (!ctx) throw new Error('usePayroll must be used within PayrollProvider');
+  return ctx;
+};
