@@ -29,12 +29,27 @@ interface EmployeeApiResponse {
 
 
 
+interface BackendStatus {
+    ready: boolean;
+    port: number | null;
+    host: string;
+}
+
 declare global {
     interface Window {
         api?: {
             fetchAppData: () => Promise<any>;
             fetchEmployeeData: (queryParams?: EmployeeQueryParams) => Promise<EmployeeApiResponse>;
             updateEmployeeData: (data: IAppData[]) => Promise<any>;
+            openFilesDialog: () => Promise<string[]>;
+            openSagicorFormsDialog: () => Promise<string[]>;
+            processSagicorForms: (formPaths: string[], data: any) => Promise<any>;
+            openEmployeeDataFileDialog: () => Promise<string>;
+            openLogsFileDialog: () => Promise<string>;
+            updateSettings: (payload: Partial<import('./types/types').IAppSettings>) => Promise<any>;
+            getBackendStatus: () => Promise<BackendStatus>;
+            restartBackend: () => Promise<{ ok: boolean; error?: string }>;
+            getExcel: () => Promise<any>;
         };
     }
 }

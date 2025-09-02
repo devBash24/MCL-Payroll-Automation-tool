@@ -1,21 +1,19 @@
+
 {
   "name": "payroll-automation-tool",
   "private": true,
   "version": "0.1.0",
+  "author": "Bash John",
   "main": "electron/main.cjs",
   "type": "commonjs",
   "scripts": {
-    "dev:backend": "python backend/app.py",
-    "dev:frontend": "vite",
-    "dev:electron": "cross-env SPAWN_BACKEND=0 VITE_DEV_SERVER_URL=http://localhost:5173 BACKEND_URL=http://127.0.0.1:5000 wait-on tcp:5173 && electron .",
-    "dev": "npm run build && concurrently -k -n backend,frontend,electron -c yellow,cyan,magenta \"npm:dev:backend\" \"npm:dev:frontend\" \"npm:dev:electron\"",
+    "dev": "concurrently -k \"vite\" \"cross-env ELECTRON_START_URL=http://localhost:5173 electron .\"",
     "build": "vite build",
-    "build:backend": "pyinstaller --noconfirm --clean --onefile --distpath backend/dist --workpath backend/build --name flask-backend backend/app.py",
-    "pack": "npm run build && electron-builder --dir",
-    "dist": "npm run build && npm run build:backend && electron-builder -mwl",
-    "dist:win": "npm run build && npm run build:backend && electron-builder --win",
-    "dist:mac": "npm run build && npm run build:backend && electron-builder --mac",
-    "dist:linux": "npm run build && npm run build:backend && electron-builder --linux"
+    "preview": "vite preview",
+    "electron": "electron .",
+    "backend:bundle": "python -m PyInstaller --noconfirm --clean --onefile --name backend --distpath backend/dist --workpath backend/build --specpath backend backend/app.py",
+    "dist": "npm run backend:bundle && vite build && electron-builder -c.directories.output=\"%LOCALAPPDATA%\\proto-build\"",
+    "dist:dir": "npm run backend:bundle && vite build && electron-builder --dir -c.directories.output=\"%LOCALAPPDATA%\\proto-build\""
   },
   "dependencies": {
     "axios": "^1.11.0",
@@ -41,8 +39,7 @@
   "build": {
     "appId": "com.example.payroll-automation-tool",
     "productName": "Payroll Automation Tool",
-    "copyright": "Copyright © 2025 Bash John",
-    
+    "copyright": "Copyright \u00a9 2025 Bash John",
     "directories": {
       "output": "release"
     },

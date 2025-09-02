@@ -13,9 +13,11 @@ export interface IDashboardData {
 }
 
 export interface IAppSettings {
-    data_path: string;
-    base_url: string;
+    min_employee_rate: number;
+    employer_rate: number;
     auto_save: boolean;
+    employee_data_path: string;
+    logs_path: string;
 }
 
 // Payroll parsing types

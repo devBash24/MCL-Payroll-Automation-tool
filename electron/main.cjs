@@ -1,110 +1,303 @@
-const { app, BrowserWindow,ipcMain } = require('electron');
-const path = require('path');
+const { app, BrowserWindow, ipcMain } = require('electron')
+const fs = require('fs')
+const path = require('path')
+const url = require('url')
+const http = require('http')
 const { spawn } = require('child_process');
-const http = require('http');
 
+const isDev = !!process.env.ELECTRON_START_URL
+
+/** @type {BrowserWindow | null} */
+let mainWindow = null
 let backendProcess = null;
+let backendPort = null;
+const BACKEND_HOST = '127.0.0.1';
 
-// Older GPUs/drivers on Server 2012 R2 can cause crashes/blank screens
-app.disableHardwareAcceleration();
-
-function waitForBackend(url, timeoutMs = 120000, intervalMs = 300) {
+function waitForBackend(url, timeout = 30000) {
   const start = Date.now();
   return new Promise((resolve, reject) => {
-    const tryOnce = () => {
+    const tryConnect = () => {
       const req = http.get(url, (res) => {
-        // any response is fine; just means server is up
         res.resume();
+        console.log(`✅ Backend is ready at ${url}`);
         resolve(true);
       });
-      req.on('error', () => {
-        if (Date.now() - start > timeoutMs) return reject(new Error('Backend did not start in time'));
-        setTimeout(tryOnce, intervalMs);
+      
+      req.on('error', (err) => {
+        if (Date.now() - start > timeout) {
+          reject(new Error(`Backend failed to start within ${timeout}ms`));
+        } else {
+          setTimeout(tryConnect, 500);
+        }
       });
+      
       req.setTimeout(2000, () => {
         req.destroy();
       });
     };
-    tryOnce();
+    tryConnect();
   });
 }
 
-// Global backend configuration
-const BACKEND_PORT = process.env.BACKEND_PORT || '5001';
-const BACKEND_HOST = process.env.BACKEND_HOST || '127.0.0.1';
+async function startBackend() {
+  return new Promise((resolve, reject) => {
+    console.log('🚀 Starting Flask backend...');
+    
+    const isPackaged = app.isPackaged;
+    // Choose Python executable name per platform
+    let pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+    let scriptPath;
+    let executablePath;
+    
+    if (isPackaged) {
+      // For packaged app, prefer a bundled backend executable first
+      const candidates = [];
+      if (process.platform === 'win32') {
+        candidates.push(
+          path.join(process.resourcesPath, 'backend', 'dist', 'backend.exe'),
+          path.join(process.resourcesPath, 'backend', 'backend.exe'),
+          path.join(process.resourcesPath, 'backend', 'app.exe')
+        );
+      } else {
+        candidates.push(
+          path.join(process.resourcesPath, 'backend', 'dist', 'backend'),
+          path.join(process.resourcesPath, 'backend', 'backend'),
+          path.join(process.resourcesPath, 'backend', 'app')
+        );
+      }
+      try {
+        executablePath = candidates.find(p => fs.existsSync(p));
+      } catch (e) {
+        executablePath = undefined;
+      }
+      if (!executablePath) {
+        // Fallback to Python script if no executable is found
+        scriptPath = path.join(process.resourcesPath, 'backend', 'app.py');
+      }
+    } else {
+      // For development, look in the project structure
+      scriptPath = path.join(__dirname, '..', 'backend', 'app.py');
+    }
+    
+    console.log(`📁 Script path: ${scriptPath}`);
+    
+    if (executablePath) {
+      backendProcess = spawn(executablePath, [], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env }
+      });
+    } else {
+      backendProcess = spawn(pythonCmd, [scriptPath], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env }
+      });
+    }
+    
+    let portFound = false;
+    
+    // Listen for the port announcement
+    backendProcess.stdout.on('data', (data) => {
+      const output = data.toString();
+      console.log(`Backend output: ${output.trim()}`);
+      
+      const portMatch = output.match(/FLASK_PORT:(\d+)/);
+      if (portMatch && !portFound) {
+        backendPort = parseInt(portMatch[1]);
+        portFound = true;
+        console.log(`🎯 Found backend port: ${backendPort}`);
+        
+        // Wait for backend to be ready
+        waitForBackend(`http://${BACKEND_HOST}:${backendPort}/api/health`)
+          .then(() => resolve(backendPort))
+          .catch(reject);
+      }
+    });
+    
+    backendProcess.stderr.on('data', (data) => {
+      const output = data.toString();
+      console.error(`Backend error: ${output.trim()}`);
 
-function startBackend() {
-  const isPackaged = app.isPackaged;
-  const port = BACKEND_PORT;
-  const host = BACKEND_HOST;
+      const portMatch = output.match(/FLASK_PORT:(\d+)/);
+      if (portMatch && !portFound) {
+        backendPort = parseInt(portMatch[1]);
+        portFound = true;
+        console.log(`?? Found backend port: ${backendPort}`);
 
-  if (isPackaged) {
-    const exe = process.platform === 'win32' ? 'flask-backend.exe' : 'flask-backend';
-    const exePath = path.join(process.resourcesPath, 'backend', exe);
-    backendProcess = spawn(exePath, [], { stdio: 'ignore' });
-  } else {
-    const py = process.env.PYTHON || 'python';
-    backendProcess = spawn(py, ['backend/app.py'], { stdio: 'inherit' });
-  }
-
-  backendProcess.on('exit', (code, signal) => {
-    // eslint-disable-next-line no-console
-    console.log(`Backend exited code=${code} signal=${signal}`);
-  });
-
-  return waitForBackend(`http://${host}:${port}/api/hello`).catch((err) => {
-    // eslint-disable-next-line no-console
-    console.error('Failed waiting for backend:', err);
+        // Wait for backend to be ready
+        waitForBackend(`http://${BACKEND_HOST}:${backendPort}/api/health`)
+          .then(() => resolve(backendPort))
+          .catch(reject);
+      }
+    });
+    
+    backendProcess.on('error', (error) => {
+      console.error('❌ Failed to start backend:', error);
+      reject(error);
+    });
+    
+    backendProcess.on('exit', (code, signal) => {
+      console.log(`Backend process exited with code ${code} and signal ${signal}`);
+      if (!portFound) {
+        reject(new Error('Backend exited before announcing port'));
+      }
+    });
+    
+    // Timeout if no port is found
+    setTimeout(() => {
+      if (!portFound) {
+        reject(new Error('Backend did not announce port within 30 seconds'));
+      }
+    }, 30000);
   });
 }
 
 function stopBackend() {
   if (backendProcess && !backendProcess.killed) {
-    try {
-      backendProcess.kill();
-    } catch {}
+    console.log('🛑 Stopping backend...');
+    backendProcess.kill('SIGTERM');
+    
+    // Force kill after 5 seconds if it doesn't stop gracefully
+    setTimeout(() => {
+      if (!backendProcess.killed) {
+        backendProcess.kill('SIGKILL');
+      }
+    }, 5000);
   }
 }
-
-function createWindow() {
-  const win = new BrowserWindow({
-    width: 1100,
-    height: 700,
+async function createWindow() {
+  console.log('🖼️ Creating main window...');
+  
+  mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
     webPreferences: {
       contextIsolation: true,
+      nodeIntegration: false,
       preload: path.join(__dirname, 'preload.cjs'),
     },
+    show: false, // Keep hidden until backend is ready
+  })
+
+  try {
+    // Start backend first and wait for it to be ready
+    console.log('🚀 Starting Flask backend...');
+    await startBackend();
+    console.log('✅ Backend is ready, loading frontend...');
+
+    // Load the frontend once backend is confirmed ready
+    if (isDev) {
+      await mainWindow.loadURL(process.env.ELECTRON_START_URL);
+      // Show immediately after load in dev; dom-ready may have fired already
+      mainWindow?.show();
+      mainWindow?.webContents.openDevTools({ mode: 'detach' });
+    } else {
+      const indexPath = url.format({
+        pathname: path.join(__dirname, '..', 'dist', 'index.html'),
+        protocol: 'file:',
+        slashes: true,
+      });
+      await mainWindow.loadURL(indexPath);
+      mainWindow.once('ready-to-show', () => {
+        mainWindow?.show();
+        console.log('✅ Application ready!');
+      });
+    }
+
+  } catch (error) {
+    console.error('❌ Failed to start backend:', error);
+    
+    // Show error page instead of normal app
+    const errorHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Backend Error</title>
+        <style>
+          body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+          }
+          .error-container {
+            text-align: center;
+            padding: 40px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+            max-width: 500px;
+          }
+          h1 { color: #ff6b6b; margin-bottom: 20px; }
+          .error-details { 
+            background: rgba(0,0,0,0.2); 
+            padding: 15px; 
+            border-radius: 8px; 
+            margin: 20px 0; 
+            font-family: monospace; 
+            font-size: 14px;
+            word-break: break-all;
+          }
+          button {
+            background: #ff6b6b;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px;
+          }
+          button:hover { background: #ff5252; }
+        </style>
+      </head>
+      <body>
+        <div class="error-container">
+          <h1>❌ Backend Failed to Start</h1>
+          <p>The Flask backend server could not be started.</p>
+          <div class="error-details">${error.message}</div>
+          <button onclick="require('electron').remote?.getCurrentWindow().reload() || location.reload()">
+            🔄 Retry
+          </button>
+          <button onclick="require('electron').remote?.getCurrentWindow().close() || window.close()">
+            ❌ Close
+          </button>
+        </div>
+      </body>
+      </html>
+    `;
+    
+    await mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(errorHtml)}`);
+    mainWindow.show();
+  }
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
   });
-
-  const isPackaged = app.isPackaged;
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
-
-  // Show UI immediately so we can display a startup screen
-  if (!isPackaged && devUrl) {
-    win.loadURL(devUrl);
-  } else {
-    const indexPath = path.join(__dirname, '..', 'dist', 'index.html');
-    win.loadFile(indexPath);
-  }
-
-  // Start backend in background (in dev only if enabled)
-  const shouldSpawnInDev = process.env.SPAWN_BACKEND === '1';
-  if (isPackaged || (!isPackaged && shouldSpawnInDev)) {
-    startBackend();
-  }
 }
 
+// Example IPC endpoint used by preload's electron.ping()
+ipcMain.handle('ping', () => {
+  const res = fetch(`http://${BACKEND_HOST}:${backendPort}/api/health`)
+  return res.json()
+})
+ipcMain.handle('getBackendPort', () => backendPort)
 
+
+// IPC handlers
 ipcMain.handle('fetch-app-data', async () => {
-  try{
+  try {
     const axios = require('axios');
-    const response = await axios.get(`http://${BACKEND_HOST}:${BACKEND_PORT}/api/app-data`);
+    const response = await axios.get(`http://${BACKEND_HOST}:${backendPort}/api/app-data`);
     if (response.status !== 200) {
       throw new Error('Failed to fetch dashboard data');
     }
-    return response.data
+    return response.data;
   } catch (error) {
-    // eslint-disable-next-line no-console
     console.error('Failed to fetch dashboard data:', error);
     throw error;
   }
@@ -113,10 +306,9 @@ ipcMain.handle('fetch-app-data', async () => {
 ipcMain.handle('update-employee-data', async (event, data) => {
   try {
     const axios = require('axios');
-    const response = await axios.post(`http://${BACKEND_HOST}:${BACKEND_PORT}/api/update-employee`, data);
+    const response = await axios.post(`http://${BACKEND_HOST}:${backendPort}/api/update-employee`, data);
     return response.data;
   } catch (error) {
-    // eslint-disable-next-line no-console
     console.error('Failed to update employee data:', error);
     throw error;
   }
@@ -125,69 +317,139 @@ ipcMain.handle('update-employee-data', async (event, data) => {
 ipcMain.handle('parse-csv-data', async (event, filepath) => {
   try {
     const axios = require('axios');
-    const response = await axios.post(`http://${BACKEND_HOST}:${BACKEND_PORT}/api/parse-csv`, { filepath });
+    const response = await axios.post(`http://${BACKEND_HOST}:${backendPort}/api/parse-csv`, { filepath });
     return response.data;
   } catch (error) {
-    // eslint-disable-next-line no-console
     console.error('Failed to parse csv data:', error);
     throw error;
   }
 });
 
-// Open dialog for Sagicor form(s) (Excel only)
 ipcMain.handle('dialog-open-sagicor-forms', async () => {
   const { dialog } = require('electron');
   const result = await dialog.showOpenDialog({
     properties: ['openFile', 'multiSelections'],
-    filters: [
-      { name: 'Sagicor Forms', extensions: ['xlsx', 'xls'] },
-    ],
+    filters: [{ name: 'Sagicor Forms', extensions: ['xlsx', 'xls'] }],
   });
   if (result.canceled) return [];
   return result.filePaths;
 });
 
-// Process selected Sagicor form files via backend API
 ipcMain.handle('process-sagicor-forms', async (event, formPaths, data) => {
   try {
     const axios = require('axios');
-    const response = await axios.post(`http://${BACKEND_HOST}:${BACKEND_PORT}/api/process-sagicor`, {
+    const response = await axios.post(`http://${BACKEND_HOST}:${backendPort}/api/process-sagicor`, {
       form_paths: formPaths,
       data,
     });
     return response.data;
   } catch (error) {
-    // eslint-disable-next-line no-console
     console.error('Failed to process Sagicor forms:', error);
     throw error;
   }
 });
 
-// Open file dialog to select up to 5 spreadsheet files
 ipcMain.handle('dialog-open-files', async () => {
   const { dialog } = require('electron');
   const result = await dialog.showOpenDialog({
     properties: ['openFile', 'multiSelections'],
-    filters: [
-      { name: 'Spreadsheet Files', extensions: ['csv', 'xlsx', 'xls'] },
-    ],
+    filters: [{ name: 'Spreadsheet Files', extensions: ['csv', 'xlsx', 'xls'] }],
   });
   if (result.canceled) return [];
   return result.filePaths.slice(0, 5);
 });
 
-app.whenReady().then(() => {
-  createWindow();
+ipcMain.handle('dialog-open-employee-data', async () => {
+  const { dialog } = require('electron');
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile'],
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  });
+  if (result.canceled) return '';
+  return (result.filePaths && result.filePaths[0]) || '';
+});
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+ipcMain.handle('dialog-open-logs', async () => {
+  const { dialog } = require('electron');
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile', 'createDirectory'],
+    filters: [{ name: 'Logs', extensions: ['txt', 'log'] }],
+  });
+  if (result.canceled) return '';
+  return (result.filePaths && result.filePaths[0]) || '';
+});
+
+ipcMain.handle('update-settings', async (event, payload) => {
+  try {
+    const axios = require('axios');
+    const response = await axios.post(`http://${BACKEND_HOST}:${backendPort}/api/update-settings`, payload);
+    return response.data;
+  } catch (error) {
+    console.error('Failed to update settings:', error);
+    throw error;
+  }
+});
+
+ipcMain.handle('get-excel', async () => {
+  try {
+    const axios = require('axios');
+    const response = await axios.get(`http://${BACKEND_HOST}:${backendPort}/api/excel`);
+    return response.data;
+  } catch (error) {
+    console.error('Failed to get excel:', error);
+    throw error;
+  }
+});
+
+ipcMain.handle('get-backend-status', async () => {
+  return new Promise((resolve) => {
+    const req = http.get(`http://${BACKEND_HOST}:${backendPort}/api/health`, (res) => {
+      res.resume();
+      resolve({ ready: true, host: BACKEND_HOST, port: Number(backendPort) });
+    });
+    req.on('error', () => resolve({ ready: false, host: BACKEND_HOST, port: Number(backendPort) }));
+    req.setTimeout(1500, () => {
+      req.destroy();
+      resolve({ ready: false, host: BACKEND_HOST, port: Number(backendPort) });
+    });
   });
 });
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+
+
+ipcMain.handle('get-backend-logs', async () => {
+  return { lines: LOG_BUFFER.slice(-MAX_LOG_LINES) };
 });
 
-app.on('before-quit', () => {
-  stopBackend();
+ipcMain.handle('restart-backend', async () => {
+  try {
+    // Stop and start fresh
+    stopBackend();
+    backendPort = null;
+    LOG_BUFFER.push('[info] Restarting backend');
+    await startBackend();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
 });
+
+
+
+app.whenReady().then(createWindow)
+
+app.on('window-all-closed', () => {
+  // Ensure backend is stopped when all windows close
+  stopBackend();
+  if (process.platform !== 'darwin') app.quit()
+})
+
+app.on('activate', () => {
+  if (BrowserWindow.getAllWindows().length === 0) createWindow()
+})
+
+// Extra safety: stop backend on app quit signals
+app.on('before-quit', stopBackend)
+app.on('will-quit', stopBackend)
+process.on('exit', stopBackend)
+process.on('SIGINT', stopBackend)

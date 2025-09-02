@@ -33,6 +33,10 @@ const IconDollar = () => (
 
 export const Dashboard: React.FC = () => {
   const { dashboardStats } = useAppContext();
+  const handleGetExcel = async () => {
+    const excel = await window.api?.getExcel();
+    console.log(excel);
+  };
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
@@ -111,6 +115,9 @@ export const Dashboard: React.FC = () => {
           <div className="mt-4 text-center">
             <button className="rounded-lg border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">View All Activity</button>
           </div>
+        </Section>
+        <Section title="Excel" action={<button className="rounded-lg border px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50">+</button>} className="xl:col-span-1">
+          <button className="rounded-lg border px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50" onClick={handleGetExcel}>Get Excel</button>
         </Section>
       </div>
     </div>
