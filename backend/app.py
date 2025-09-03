@@ -130,6 +130,42 @@ def create_app():
             payload = request.get_json(silent=True)
             if not isinstance(payload, list):
                 return jsonify(ok=False, message="Body must be an array of employees"), 400
+            # Validate required fields and cert uniqueness (normalize: ignore dashes/spaces, case)
+            def norm_cert(v):
+                # Preserve dashes; remove spaces and normalize case
+                if not v:
+                    return ""
+                return str(v).replace(" ", "").upper()
+
+            seen_ids = set()
+            seen_certs = set()
+            import re
+            cert_re = re.compile(r"^V120-\d{4,5}-?$", re.IGNORECASE)
+            for idx, emp in enumerate(payload):
+                if not isinstance(emp, dict):
+                    return jsonify(ok=False, message=f"Employee at index {idx} is not an object"), 400
+                # Required fields
+                for key in ("id", "first_name", "last_name", "company"):
+                    val = str(emp.get(key, ""))
+                    if not val.strip():
+                        return jsonify(ok=False, message=f"Field '{key}' is required for employee at index {idx}"), 400
+                emp_id = str(emp.get("id")).strip()
+                if emp_id in seen_ids:
+                    return jsonify(ok=False, message=f"Duplicate employee id '{emp_id}' in payload"), 400
+                seen_ids.add(emp_id)
+
+                cert_norm = norm_cert(emp.get("cert_number"))
+                if cert_norm:
+                    # Validate format (allow trailing dash, 4 or 5 digits per business rule)
+                    raw_cert = str(emp.get("cert_number", "")).strip()
+                    if not cert_re.match(raw_cert):
+                        return jsonify(ok=False, message=f"Invalid certificate format at index {idx}. Use V120-xxxxx or V120-xxxxx-"), 400
+                    if cert_norm in seen_certs:
+                        return jsonify(ok=False, message=f"Duplicate certificate number in payload (normalized): {emp.get('cert_number')}"), 400
+                    seen_certs.add(cert_norm)
+
+            # Also enforce uniqueness against existing store (optional strictness)
+            # Read existing and ensure no cross-dup when replacing: since we replace all, the in-payload check suffices.
             store.save_all(payload)
             return jsonify(ok=True), 200
         except Exception as e:

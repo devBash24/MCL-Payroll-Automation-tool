@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { IAppData } from '../../types/types';
+import { useToast } from '../../context/toastContext';
 
 interface EmployeeFormModalProps {
   isOpen: boolean;
@@ -18,6 +19,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   companies,
   existingEmployees
 }) => {
+  const toast = useToast();
   const [formData, setFormData] = useState<IAppData>({
     id: '',
     first_name: '',
@@ -46,6 +48,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
 
+    // Preserve dashes; remove only spaces and normalize case
+    const norm = (v?: string) => (v || '').replace(/\s+/g, '').toUpperCase();
+
     if (!formData.id.trim()) {
       newErrors.id = 'Employee ID is required';
     } else if (!employee && existingEmployees.some(emp => emp.id === formData.id)) {
@@ -65,11 +70,22 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     }
 
     if (formData.cert_number && formData.cert_number.trim()) {
+      const target = norm(formData.cert_number);
+      const raw = (formData.cert_number || '').trim();
+      const CERT_RE = /^V120-\d{4,5}-?$/i; // allow V120-xxxx or V120-xxxxx with optional trailing dash
+      if (!CERT_RE.test(raw)) {
+        newErrors.cert_number = 'Certificate must match V120-xxxxx or V120-xxxxx-';
+        try { toast?.error?.('Invalid Certificate', 'Use V120-xxxxx or V120-xxxxx- format.'); } catch (_) {}
+      }
       const existingCert = existingEmployees.find(emp => 
-        emp.cert_number === formData.cert_number && emp.id !== formData.id
+        norm(emp.cert_number) === target && emp.id !== formData.id
       );
       if (existingCert) {
         newErrors.cert_number = 'Certificate number already exists';
+        // Toast a clear error when duplicate cert is detected
+        try {
+          toast?.error?.('Duplicate Certificate', 'That certificate number is already in use.');
+        } catch (_) { /* noop */ }
       }
     }
 

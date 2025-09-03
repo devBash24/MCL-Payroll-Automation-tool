@@ -62,12 +62,16 @@ class Sagicor:
 
     @staticmethod
     def _norm_cert(value: Any) -> str:
-        """Normalize certificate values for matching: remove spaces/dashes, uppercase."""
+        """Normalize certificate values for matching: trim + uppercase, preserve dashes.
+
+        Business rule: values with and without trailing dash are different;
+        therefore we do NOT strip '-'. We only remove spaces and normalize case.
+        """
         if value is None:
             return ""
         s = str(value).strip().upper()
-        # normalize but do not alter original storage; only for matching
-        return s.replace('-', '').replace(' ', '')
+        # normalize whitespace only (keep '-')
+        return s.replace(' ', '')
 
     def _find_matching_row(self, row: dict, df_excel: pd.DataFrame) -> pd.DataFrame:
         """Find matching rows in Excel data using certificate number (tolerant of dashes)."""
