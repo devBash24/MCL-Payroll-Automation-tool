@@ -7,11 +7,11 @@ type SidebarProps = {
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
-  const width = collapsed ? 'w-16' : 'w-64';
+  const width = collapsed ? 'w-16' : 'w-56';
 
   return (
     <aside
-      className={`${width} h-full border-r bg-white/80 backdrop-blur supports-[backdrop-filter]:bg-white/60 transition-width duration-300 ease-out shadow-sm flex flex-col overflow-hidden`}
+      className={`${width} h-full border-r bg-white flex flex-col overflow-hidden`}
       aria-label="Sidebar"
     >
       {/* Brand / Header */}
@@ -30,7 +30,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
       </div>
 
       {/* Nav */}
-      <nav className="mt-5 flex-1 space-y-2 px-3">
+      <nav className="mt-3 flex-1 space-y-1 px-2">
         <SidebarItem
           collapsed={collapsed}
           label="Dashboard"
@@ -69,8 +69,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
       </nav>
 
   {/* Footer version */}
-      <div className="px-3 pb-4 pt-2">
-        <div className={`rounded-2xl border bg-white text-center text-xs text-gray-600 shadow-sm ${collapsed ? 'py-2' : 'py-3'}`}>
+      <div className="px-2 pb-3 pt-2">
+        <div className={`rounded-md border bg-white text-center text-xs text-gray-600 ${collapsed ? 'py-1.5' : 'py-2'}`}>
           {!collapsed ? 'Version 2.0.1' : 'v2.0.1'}
         </div>
       </div>
@@ -91,19 +91,19 @@ function SidebarItem({
   icon: React.ReactNode;
   to: string;
 }) {
-  const common = 'group block w-full text-left rounded-2xl transition-all duration-200 active:scale-[.995] overflow-hidden focus-visible:ring-0 focus:outline-none';
+  const common = 'group block w-full text-left rounded-md overflow-hidden focus-visible:ring-0 focus:outline-none';
   return (
-    <NavLink to={to} end className={({ isActive }) => `${common} ${isActive ? 'bg-brand-600 text-white shadow-lg' : 'bg-transparent hover:bg-gray-100 text-gray-800'} ${collapsed ? 'p-2' : 'px-4 py-3'}`}>
+    <NavLink to={to} end className={({ isActive }) => `${common} ${isActive ? 'bg-gray-900 text-white' : 'hover:bg-gray-100 text-gray-800'} ${collapsed ? 'p-1.5' : 'px-3 py-2'}`}>
       {({ isActive }) => (
-        <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
-          <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${isActive ? 'bg-white/15 text-white' : 'bg-gray-200 text-gray-800'} shadow-sm`}>
-            <span className={`${isActive ? 'opacity-90' : ''}`}>{icon}</span>
+        <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2'}`}>
+          <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${isActive ? 'bg-white/10 text-white' : 'bg-gray-200 text-gray-800'}`}>
+            <span>{icon}</span>
           </div>
           {!collapsed && (
             <div className="flex-1">
               <div className={`text-sm font-semibold ${isActive ? 'text-white' : 'text-gray-900'}`}>{label}</div>
               {description && (
-                <div className={`text-xs ${isActive ? 'text-white/80' : 'text-gray-500'}`}>{description}</div>
+                <div className={`text-xs ${isActive ? 'text-white/70' : 'text-gray-500'}`}>{description}</div>
               )}
             </div>
           )}

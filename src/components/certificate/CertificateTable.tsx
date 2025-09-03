@@ -71,59 +71,8 @@ export const CertificateTable: React.FC<{
 
   return (
     <div className="mt-4 space-y-4">
-      {/* Filter Toolbar */}
-      <div className="rounded-2xl border bg-white/80 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-white/60 p-4">
-        <div className="flex items-center justify-between mb-4">
-          
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Search */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Search</label>
-            <input
-              type="text"
-              value={filters.search}
-              onChange={(e) => onFilterChange({ search: e.target.value })}
-              placeholder="Search by name, ID, or company..."
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            />
-          </div>
-
-          {/* Company Filter */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Company</label>
-            <select
-              value={filters.company}
-              onChange={(e) => onFilterChange({ company: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="">All Companies</option>
-              {companies.map((company) => (
-                <option key={company} value={company}>{company}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Certificate Filter */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Certificate Status</label>
-            <select
-              value={filters.certFilter}
-              onChange={(e) => onFilterChange({ certFilter: e.target.value as 'with' | 'without' | '' })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="">All</option>
-              <option value="with">With Certificate</option>
-              <option value="without">Without Certificate</option>
-            </select>
-          </div>
-
-
-                </div>
-        </div>
-      </div>
-
       {/* Table */}
-      <div className="rounded-2xl border bg-white/80 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-white/60 flex flex-col">
+      <div className="rounded-2xl border bg-white flex flex-col">
         <div className="overflow-x-auto flex-1 min-h-[420px] relative">
           {isLoading && (
             <div className="absolute inset-0 bg-white/60 flex items-center justify-center z-10">
@@ -294,5 +243,4 @@ function IconTrash() {
     </svg>
   );
 }
-
 

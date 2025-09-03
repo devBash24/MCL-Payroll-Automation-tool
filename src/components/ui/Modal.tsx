@@ -1,26 +1,38 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 
 interface ModalProps {
-  isOpen: boolean;
+  isOpen?: boolean;
+  open?: boolean;
   title?: string;
   onClose: () => void;
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }
 
-const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children }) => {
-  if (!isOpen) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative z-10 max-h-[85vh] w-[95vw] max-w-4xl overflow-auto rounded-xl bg-white p-4 shadow-xl">
+const Modal: React.FC<ModalProps> = ({ isOpen, open, title, onClose, footer, children }) => {
+  const visible = typeof open === 'boolean' ? open : !!isOpen;
+  if (!visible) return null;
+  const modalContent = (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center">
+      <div className="fixed inset-0 bg-black/40" onClick={onClose} />
+      <div className="relative z-[10000] max-h-[85vh] w-[95vw] max-w-4xl overflow-auto rounded-xl bg-white p-4 shadow-xl">
         <div className="mb-3 flex items-center justify-between">
           <div className="text-lg font-semibold">{title}</div>
           <button className="rounded border px-2 py-1 text-sm" onClick={onClose}>Close</button>
         </div>
-        {children}
+        <div>{children}</div>
+        {footer && (
+          <div className="mt-3 flex items-center justify-end gap-2 border-t pt-3">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );
+  // Render in a portal to avoid ancestor stacking/overflow issues
+  const root: HTMLElement | null = typeof document !== 'undefined' ? document.body : null;
+  return root ? createPortal(modalContent, root) : modalContent;
 };
 export default Modal;
 export { Modal };

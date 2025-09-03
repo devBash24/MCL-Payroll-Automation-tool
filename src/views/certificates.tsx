@@ -4,6 +4,7 @@ import { CertificateTable, CertificateRow } from '../components/certificate/Cert
 import { EmployeeFormModal } from '../components/certificate/EmployeeFormModal';
 import { BulkImportModal } from '../components/certificate/BulkImportModal';
 import { DeleteConfirmModal } from '../components/certificate/DeleteConfirmModal';
+import { FilterBar } from '../components/certificate/FilterBar';
 import { useAppContext } from '../context/appContext';
 import { useToast } from '../context/toastContext';
 import useCertificates from '../hooks/useCertificates';
@@ -123,10 +124,14 @@ export const CertificatesView: React.FC = () => {
       <CertificateHeader 
         onAddEmployee={handleAddEmployee}
         onExportData={handleExportData}
+        onBulkImport={() => setShowBulkModal(true)}
       />
-      <div className="-mt-4 mb-2 flex items-center gap-2">
-        <button className="rounded border px-3 py-1.5 text-sm" onClick={() => setShowBulkModal(true)}>Bulk Import</button>
-      </div>
+      <FilterBar
+        filters={filters as any}
+        companies={companies}
+        onChange={updateFilters}
+        onClear={() => updateFilters({ search: '', company: '', certFilter: '' as any })}
+      />
       <CertificateTable
         rows={rows}
         page={pagination.page}
