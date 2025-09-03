@@ -1,13 +1,15 @@
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
 from services.settings import SettingsService, Settings
 from services.store import JsonEmployeeStore
 import logging
 from utils.parse_csv import parse_csv_data
 import os
+import io
 import sys
 import socket
 from utils.process_sagicor import process_sagicor_form
+import pandas as pd
 from waitress import serve
 from contextlib import closing
 logger = logging.getLogger(__name__)
@@ -170,6 +172,142 @@ def create_app():
             return jsonify(ok=True), 200
         except Exception as e:
             return jsonify(ok=False, message="Failed to save employees", details=str(e)), 500
+
+    @app.route("/api/employees/bulk-import", methods=["POST"])  # import from json/xlsx
+    def bulk_import_employees():
+        try:
+            payload = request.get_json(silent=True) or {}
+            filepath = str(payload.get("filepath") or "").strip()
+            mode = (payload.get("mode") or "upsert").lower()
+            if mode not in ("append", "upsert"):
+                return jsonify(ok=False, message="Invalid mode; use 'append' or 'upsert'"), 400
+            if not filepath or not os.path.exists(filepath):
+                return jsonify(ok=False, message="Valid filepath is required"), 400
+
+            # Load file
+            ext = os.path.splitext(filepath)[1].lower()
+            rows = []
+            if ext == ".json":
+                with open(filepath, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if not isinstance(data, list):
+                    return jsonify(ok=False, message="JSON must be an array"), 400
+                rows = data
+            elif ext in (".xlsx", ".xls"):
+                try:
+                    if ext == ".xlsx":
+                        df = pd.read_excel(filepath, engine="openpyxl")
+                    else:
+                        df = pd.read_excel(filepath)  # let pandas pick engine
+                except Exception as e:
+                    return jsonify(ok=False, message=f"Failed to read Excel: {e}"), 400
+                # normalize headers
+                df.columns = [str(c).strip().lower().replace(" ", "_") for c in df.columns]
+                # required headers
+                required = ["id", "first_name", "last_name", "company"]
+                for h in required:
+                    if h not in df.columns:
+                        return jsonify(ok=False, message=f"Missing required column in Excel: {h}"), 400
+                # cert_number optional
+                if "cert_number" not in df.columns:
+                    df["cert_number"] = None
+                rows = df[["id", "first_name", "last_name", "company", "cert_number"]].to_dict("records")
+            else:
+                return jsonify(ok=False, message="Unsupported file type; use .xlsx or .json"), 400
+
+            # Validate and merge
+            import re
+            cert_re = re.compile(r"^V120-\d{4,5}-?$", re.IGNORECASE)
+            def norm_cert(v):
+                return "" if not v else str(v).replace(" ", "").upper()
+
+            existing = store.get_all()
+            by_id = {str(e.get("id")).strip(): e for e in existing if isinstance(e, dict)}
+            seen_ids = set()
+            seen_certs = set(norm_cert(e.get("cert_number")) for e in existing if isinstance(e, dict) and e.get("cert_number"))
+
+            added = updated = skipped = 0
+            errors = []
+
+            for idx, emp in enumerate(rows):
+                if not isinstance(emp, dict):
+                    errors.append({"index": idx, "reason": "Row is not an object"})
+                    skipped += 1
+                    continue
+                # Trim strings
+                for k in ("id", "first_name", "last_name", "company", "cert_number"):
+                    if k in emp and isinstance(emp[k], str):
+                        emp[k] = emp[k].strip()
+                # Required fields
+                missing = [k for k in ("id", "first_name", "last_name", "company") if not str(emp.get(k, "")).strip()]
+                if missing:
+                    errors.append({"index": idx, "reason": f"Missing required: {', '.join(missing)}"})
+                    skipped += 1
+                    continue
+                emp_id = str(emp.get("id")).strip()
+                if emp_id in seen_ids:
+                    errors.append({"index": idx, "reason": f"Duplicate id in file: {emp_id}"})
+                    skipped += 1
+                    continue
+                seen_ids.add(emp_id)
+
+                cert = emp.get("cert_number")
+                if cert:
+                    if not cert_re.match(cert):
+                        errors.append({"index": idx, "reason": f"Invalid certificate format: {cert}"})
+                        skipped += 1
+                        continue
+                    cert_norm = norm_cert(cert)
+                    # for append: ensure not in existing; for upsert: allow if belongs to same id
+                    occupied_by_other = cert_norm in seen_certs and (not (emp_id in by_id and norm_cert(by_id[emp_id].get("cert_number")) == cert_norm))
+                    if occupied_by_other:
+                        errors.append({"index": idx, "reason": f"Duplicate certificate: {cert}"})
+                        skipped += 1
+                        continue
+
+                if emp_id in by_id:
+                    if mode == "append":
+                        skipped += 1
+                        continue
+                    # upsert
+                    by_id[emp_id].update({
+                        "first_name": emp.get("first_name"),
+                        "last_name": emp.get("last_name"),
+                        "company": emp.get("company"),
+                        "cert_number": emp.get("cert_number") or by_id[emp_id].get("cert_number")
+                    })
+                    updated += 1
+                else:
+                    by_id[emp_id] = {
+                        "id": emp_id,
+                        "first_name": emp.get("first_name"),
+                        "last_name": emp.get("last_name"),
+                        "company": emp.get("company"),
+                        "cert_number": emp.get("cert_number") or ""
+                    }
+                    added += 1
+                if emp.get("cert_number"):
+                    seen_certs.add(norm_cert(emp.get("cert_number")))
+
+            # Save
+            store.save_all(list(by_id.values()))
+            return jsonify(ok=True, added=added, updated=updated, skipped=skipped, errors=errors), 200
+        except Exception as e:
+            return jsonify(ok=False, message="Bulk import failed", details=str(e)), 500
+
+    @app.route("/api/employees/template", methods=["GET"])  # download xlsx template
+    def employees_template():
+        try:
+            cols = ["id", "first_name", "last_name", "company", "cert_number"]
+            df = pd.DataFrame(columns=cols)
+            df.loc[0] = ["", "", "", "", ""]
+            bio = io.BytesIO()
+            with pd.ExcelWriter(bio, engine="openpyxl") as writer:
+                df.to_excel(writer, index=False, sheet_name="Employees")
+            bio.seek(0)
+            return send_file(bio, as_attachment=True, download_name="employees_template.xlsx", mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        except Exception as e:
+            return jsonify(ok=False, message="Failed to generate template", details=str(e)), 500
 
     @app.route("/api/parse-csv", methods=["POST"])
     def parse_csv():

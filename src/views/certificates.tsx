@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CertificateHeader } from '../components/certificate/CertificateHeader';
 import { CertificateTable, CertificateRow } from '../components/certificate/CertificateTable';
 import { EmployeeFormModal } from '../components/certificate/EmployeeFormModal';
+import { BulkImportModal } from '../components/certificate/BulkImportModal';
 import { DeleteConfirmModal } from '../components/certificate/DeleteConfirmModal';
 import { useAppContext } from '../context/appContext';
 import { useToast } from '../context/toastContext';
@@ -28,6 +29,7 @@ export const CertificatesView: React.FC = () => {
   const [showEmployeeModal, setShowEmployeeModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<IAppData | null>(null);
+  const [showBulkModal, setShowBulkModal] = useState(false);
 
   // Handlers
   const handleAddEmployee = () => {
@@ -122,6 +124,9 @@ export const CertificatesView: React.FC = () => {
         onAddEmployee={handleAddEmployee}
         onExportData={handleExportData}
       />
+      <div className="-mt-4 mb-2 flex items-center gap-2">
+        <button className="rounded border px-3 py-1.5 text-sm" onClick={() => setShowBulkModal(true)}>Bulk Import</button>
+      </div>
       <CertificateTable
         rows={rows}
         page={pagination.page}
@@ -163,6 +168,16 @@ export const CertificatesView: React.FC = () => {
         }}
         onConfirm={handleConfirmDelete}
         employee={selectedEmployee}
+      />
+
+      {/* Bulk Import Modal */}
+      <BulkImportModal
+        isOpen={showBulkModal}
+        onClose={() => setShowBulkModal(false)}
+        onDone={async () => {
+          setShowBulkModal(false);
+          try { await window.api?.refreshAppData?.(); } catch {}
+        }}
       />
     </div>
   );

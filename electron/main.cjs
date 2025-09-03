@@ -370,6 +370,47 @@ ipcMain.handle('dialog-open-sagicor-forms', async () => {
   return result.filePaths;
 });
 
+ipcMain.handle('dialog-open-bulk-employees', async () => {
+  const { dialog } = require('electron');
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile'],
+    filters: [{ name: 'Employees', extensions: ['xlsx', 'xls', 'json'] }],
+  });
+  if (result.canceled) return '';
+  return (result.filePaths && result.filePaths[0]) || '';
+});
+
+ipcMain.handle('bulk-import-employees', async (event, filepath, mode) => {
+  try {
+    const axios = require('axios');
+    const response = await axios.post(`http://${BACKEND_HOST}:${backendPort}/api/employees/bulk-import`, { filepath, mode });
+    return response.data;
+  } catch (error) {
+    console.error('Failed to bulk import employees:', error);
+    throw error;
+  }
+});
+
+ipcMain.handle('download-employees-template', async () => {
+  try {
+    const axios = require('axios');
+    const fs = require('fs');
+    const { dialog } = require('electron');
+    const save = await dialog.showSaveDialog({
+      title: 'Save Employees Template',
+      defaultPath: 'employees_template.xlsx',
+      filters: [{ name: 'Excel', extensions: ['xlsx'] }],
+    });
+    if (save.canceled || !save.filePath) return { ok: false, message: 'Canceled' };
+    const resp = await axios.get(`http://${BACKEND_HOST}:${backendPort}/api/employees/template`, { responseType: 'arraybuffer' });
+    fs.writeFileSync(save.filePath, Buffer.from(resp.data), { encoding: 'binary' });
+    return { ok: true, path: save.filePath };
+  } catch (error) {
+    console.error('Failed to download template:', error);
+    throw error;
+  }
+});
+
 ipcMain.handle('process-sagicor-forms', async (event, formPaths, data) => {
   try {
     const axios = require('axios');
