@@ -5,6 +5,7 @@ import { Content } from './components/layout/content';
 import Dashboard from './views/dashboard';
 import CertificatesView from './views/certificates';
 import SettingsView from './views/settings';
+import HelpView from './views/help';
 import PayrollView from './views/payroll';
 import { useState } from 'react';
 import { AppProvider } from './context/appContext';
@@ -36,6 +37,7 @@ export const App: React.FC = () => {
                         <Route path="/payroll" element={<PayrollView />} />
                         <Route path="/certificates" element={<CertificatesView />} />
                         <Route path="/settings" element={<SettingsView />} />
+                        <Route path="/help" element={<HelpView />} />
                         <Route path="*" element={<Navigate to="/" replace />} />
                       </Routes>
                     </div>
