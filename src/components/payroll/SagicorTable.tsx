@@ -49,7 +49,22 @@ export const SagicorTable: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="text-sm text-gray-700">Select a Sagicor form per file, then process.</div>
-        <button className="rounded border px-3 py-2 text-sm" onClick={clearAll}>Reset</button>
+        <div className="flex items-center gap-2">
+          <button
+            className="rounded border px-3 py-1.5 text-sm"
+            onClick={async () => {
+              // Process all sequentially
+              for (const f of doneFiles) {
+                if (!perFile[f.id]?.formPath) continue;
+                await processFile(f);
+              }
+              setActiveErrors(null);
+            }}
+          >
+            Process All
+          </button>
+          <button className="rounded border px-3 py-1.5 text-sm" onClick={clearAll}>Reset</button>
+        </div>
       </div>
       <div className="rounded-xl border bg-white p-3 shadow">
         <table className="w-full text-sm">
@@ -158,4 +173,3 @@ export const SagicorTable: React.FC = () => {
     </div>
   );
 };
-
