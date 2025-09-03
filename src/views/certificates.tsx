@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { CertificateHeader } from '../components/certificate/CertificateHeader';
 import { CertificateTable, CertificateRow } from '../components/certificate/CertificateTable';
 import { EmployeeFormModal } from '../components/certificate/EmployeeFormModal';
@@ -31,6 +32,19 @@ export const CertificatesView: React.FC = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<IAppData | null>(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
+  const location = useLocation();
+
+  // Open modals based on dashboard quick-action query param
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const action = params.get('action');
+    if (action === 'add') {
+      setSelectedEmployee(null);
+      setShowEmployeeModal(true);
+    } else if (action === 'bulk') {
+      setShowBulkModal(true);
+    }
+  }, [location.search]);
 
   // Handlers
   const handleAddEmployee = () => {

@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { useToast } from '../../context/toastContext';
+import React from 'react';
 
 type NavbarProps = {
   collapsed: boolean;
@@ -7,25 +6,6 @@ type NavbarProps = {
 };
 
 export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleSidebar }) => {
-  const toast = useToast();
-  const [restarting, setRestarting] = useState(false);
-
-  const handleRestart = async () => {
-    try {
-      setRestarting(true);
-      const resp = await (window as any).api?.restartBackend();
-      if (resp?.ok) {
-        toast?.info?.('Restarting backend', 'Attempting to restart the backend...');
-      } else {
-        toast?.error?.('Restart failed', String(resp?.error || 'Unknown error'));
-      }
-    } catch (e: any) {
-      toast?.error?.('Restart failed', String(e?.message || e));
-    } finally {
-      setRestarting(false);
-    }
-  };
-
   return (
     <header className="flex h-14 items-center justify-between border-b bg-white/70 px-3 backdrop-blur supports-[backdrop-filter]:bg-white/60 shadow-sm">
       <div className="flex items-center gap-2">
@@ -44,18 +24,10 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleSidebar }) =>
         <span className="text-sm font-semibold">Payroll Tool</span>
       </div>
 
-      <div className="flex items-center gap-3">
-        <button
-          onClick={handleRestart}
-          disabled={restarting}
-          className={`rounded border px-2 py-1 text-xs ${restarting ? 'opacity-60 cursor-not-allowed' : 'hover:bg-gray-50'}`}
-          title="Restart backend"
-        >
-          {restarting ? 'Restarting…' : 'Restart Backend'}
-        </button>
-      </div>
+      <div className="flex items-center gap-3" />
     </header>
   );
 };
+
 
 

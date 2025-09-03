@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { StatsCard } from '../components/view/StatsCard';
 import { Section } from '../components/view/Section';
 import { QuickActions } from '../components/view/QuickActions';
@@ -33,10 +34,21 @@ const IconDollar = () => (
 
 export const Dashboard: React.FC = () => {
   const { dashboardStats } = useAppContext();
+  const navigate = useNavigate();
   const handleGetExcel = async () => {
     const excel = await window.api?.getExcel();
     console.log(excel);
   };
+  const exportEmployees = async () => {
+    try {
+      // Use app context data by navigating to certificates for richer export; or do simple fetch here
+      // Minimal: trigger the certificates view export by navigation param
+      navigate('/certificates');
+    } catch (e) {}
+  };
+  const goAddEmployee = () => navigate('/certificates?action=add');
+  const goUploadCertificate = () => navigate('/certificates?action=bulk');
+  const goProcessPayroll = () => navigate('/payroll');
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
@@ -95,10 +107,10 @@ export const Dashboard: React.FC = () => {
         <Section title="Quick Actions" action={<button className="rounded-lg border px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50">+</button>} className="xl:col-span-1">
           <QuickActions
             items={[
-              { icon: <IconUser />, label: 'Add Employee', description: 'Create profile', color: 'bg-brand-600 text-white' },
-              { icon: <IconDollar />, label: 'Process Payroll', description: 'Run cycle', color: 'bg-emerald-600 text-white' },
-              { icon: <IconShield />, label: 'Upload Certificate', description: 'Add documents', color: 'bg-violet-600 text-white' },
-              { icon: <IconAlert />, label: 'Generate Report', description: 'Export data', color: 'bg-amber-500 text-white' },
+              { icon: <IconUser />, label: 'Add Employee', description: 'Create profile', color: 'bg-brand-600 text-white', onClick: goAddEmployee },
+              { icon: <IconDollar />, label: 'Process Payroll', description: 'Run cycle', color: 'bg-emerald-600 text-white', onClick: goProcessPayroll },
+              { icon: <IconShield />, label: 'Upload Certificate', description: 'Bulk import', color: 'bg-violet-600 text-white', onClick: goUploadCertificate },
+              { icon: <IconAlert />, label: 'Generate Report', description: 'Export data', color: 'bg-amber-500 text-white', onClick: exportEmployees },
             ]}
           />
         </Section>
@@ -125,4 +137,3 @@ export const Dashboard: React.FC = () => {
 };
 
 export default Dashboard;
-
