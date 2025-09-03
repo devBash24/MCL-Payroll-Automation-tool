@@ -87,6 +87,7 @@ export const ResultsTable: React.FC = () => {
                 <th className="py-2 px-2 text-right">Total</th>
                 <th className="py-2 px-2 text-left">Cert</th>
                 <th className="py-2 px-2 text-left">Company</th>
+                <th className="py-2 px-2 text-left">Note</th>
               </tr>
             </thead>
             <tbody>
@@ -103,6 +104,13 @@ export const ResultsTable: React.FC = () => {
                   <td className="py-1 px-2 text-right">{r.total_contribution.toLocaleString()}</td>
                   <td className="py-1 px-2">{r.cert_number}</td>
                   <td className="py-1 px-2">{r.company}</td>
+                  <td className="py-1 px-2 text-xs">
+                    {r.note ? (
+                      <span className={`rounded px-2 py-0.5 ${r.note.includes('missing') || r.note.includes('new') ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                        {r.note}
+                      </span>
+                    ) : null}
+                  </td>
                 </tr>
               ))}
             </tbody>

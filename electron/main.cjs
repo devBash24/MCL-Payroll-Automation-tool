@@ -290,15 +290,50 @@ ipcMain.handle('getBackendPort', () => backendPort)
 
 // IPC handlers
 ipcMain.handle('fetch-app-data', async () => {
+  // Synthesize legacy combined payload using new endpoints
   try {
     const axios = require('axios');
-    const response = await axios.get(`http://${BACKEND_HOST}:${backendPort}/api/app-data`);
-    if (response.status !== 200) {
-      throw new Error('Failed to fetch dashboard data');
-    }
-    return response.data;
+    const [empResp, setResp] = await Promise.all([
+      axios.get(`http://${BACKEND_HOST}:${backendPort}/api/employees`),
+      axios.get(`http://${BACKEND_HOST}:${backendPort}/api/settings`),
+    ]);
+    return { data: empResp.data?.data ?? [], settings: setResp.data?.settings ?? null };
   } catch (error) {
     console.error('Failed to fetch dashboard data:', error);
+    throw error;
+  }
+});
+
+// New split endpoints (optional use by renderer)
+ipcMain.handle('fetch-employee-data', async () => {
+  try {
+    const axios = require('axios');
+    try {
+      const resp = await axios.get(`http://${BACKEND_HOST}:${backendPort}/api/employees`);
+      return resp.data?.data ?? [];
+    } catch (e) {
+      // Fallback to combined endpoint
+      const resp2 = await axios.get(`http://${BACKEND_HOST}:${backendPort}/api/app-data`);
+      return resp2.data?.data ?? [];
+    }
+  } catch (error) {
+    console.error('Failed to fetch employees:', error);
+    throw error;
+  }
+});
+
+ipcMain.handle('get-settings', async () => {
+  try {
+    const axios = require('axios');
+    try {
+      const resp = await axios.get(`http://${BACKEND_HOST}:${backendPort}/api/settings`);
+      return resp.data?.settings ?? null;
+    } catch (e) {
+      const resp2 = await axios.get(`http://${BACKEND_HOST}:${backendPort}/api/app-data`);
+      return resp2.data?.settings ?? null;
+    }
+  } catch (error) {
+    console.error('Failed to get settings:', error);
     throw error;
   }
 });
@@ -306,8 +341,8 @@ ipcMain.handle('fetch-app-data', async () => {
 ipcMain.handle('update-employee-data', async (event, data) => {
   try {
     const axios = require('axios');
-    const response = await axios.post(`http://${BACKEND_HOST}:${backendPort}/api/update-employee`, data);
-    return response.data;
+    const resp = await axios.put(`http://${BACKEND_HOST}:${backendPort}/api/employees`, data);
+    return resp.data;
   } catch (error) {
     console.error('Failed to update employee data:', error);
     throw error;
@@ -382,8 +417,8 @@ ipcMain.handle('dialog-open-logs', async () => {
 ipcMain.handle('update-settings', async (event, payload) => {
   try {
     const axios = require('axios');
-    const response = await axios.post(`http://${BACKEND_HOST}:${backendPort}/api/update-settings`, payload);
-    return response.data;
+    const resp = await axios.put(`http://${BACKEND_HOST}:${backendPort}/api/settings`, payload);
+    return resp.data;
   } catch (error) {
     console.error('Failed to update settings:', error);
     throw error;

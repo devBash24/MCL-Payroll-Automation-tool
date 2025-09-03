@@ -1,29 +1,26 @@
 import React from 'react';
 
-type ModalProps = {
-  open: boolean;
+interface ModalProps {
+  isOpen: boolean;
   title?: string;
   onClose: () => void;
   children: React.ReactNode;
-  footer?: React.ReactNode;
-};
+}
 
-const Modal: React.FC<ModalProps> = ({ open, title, onClose, children, footer }) => {
-  if (!open) return null;
+const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children }) => {
+  if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div className="relative max-h-[80vh] w-[90vw] max-w-3xl overflow-hidden rounded-2xl border bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b px-4 py-3">
-          <div className="text-sm font-semibold text-gray-900">{title}</div>
-          <button className="rounded px-2 py-0.5 text-sm hover:bg-gray-100" onClick={onClose}>Close</button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="relative z-10 max-h-[85vh] w-[95vw] max-w-4xl overflow-auto rounded-xl bg-white p-4 shadow-xl">
+        <div className="mb-3 flex items-center justify-between">
+          <div className="text-lg font-semibold">{title}</div>
+          <button className="rounded border px-2 py-1 text-sm" onClick={onClose}>Close</button>
         </div>
-        <div className="p-4 overflow-auto max-h-[60vh]">{children}</div>
-        {footer && <div className="border-t px-4 py-3">{footer}</div>}
+        {children}
       </div>
     </div>
   );
 };
-
 export default Modal;
-
+export { Modal };

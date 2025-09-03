@@ -1,10 +1,10 @@
 from contextlib import contextmanager
-import xlwings as xw
+from typing import Optional, Tuple, List, Dict, Any
+
 import pandas as pd
-from flask import request
-from typing import Tuple
-from typing import Optional
-from flask import jsonify
+import xlwings as xw
+
+
 class Sagicor:
     def __init__(self, form_path:str):
         self.form_path = form_path
@@ -32,32 +32,82 @@ class Sagicor:
 
     def _read_excel_data(self, sheet: xw.Sheet, header_row: int) -> pd.DataFrame:
         """Read and process Excel data into a DataFrame."""
-        data = sheet.range(f"A{header_row}:{sheet.range('A1048576').end('down').address}").expand('right').value
+        # Use used_range for robustness, then slice from header_row
+        used = sheet.used_range.value
+        if not used:
+            return pd.DataFrame()
+        # Ensure 2D
+        if not isinstance(used[0], list):
+            used = [used]
+        start_idx = max(0, header_row - 1)
+        data = used[start_idx:]
+        if not data:
+            return pd.DataFrame()
         columns = data[0]
         data_rows = data[1:]
         df = pd.DataFrame(data_rows, columns=columns)
         df['__excel_row'] = range(header_row + 1, header_row + 1 + len(df))
         return df
     
-    def _find_matching_row(self, row: dict, df_excel: pd.DataFrame):
-        """Find matching rows in Excel data using certificate number only."""
-        cert_match = df_excel[df_excel["Cert #"].astype(str).str.strip() == str(row["cert_number"]).strip()]
+    def _find_cert_column(self, df_excel: pd.DataFrame) -> Optional[str]:
+        """Find the certificate column by scanning headers containing 'cert'."""
+        for col in df_excel.columns:
+            try:
+                name = str(col).strip().lower()
+                if 'cert' in name:
+                    return col
+            except Exception:
+                continue
+        return None
+
+    @staticmethod
+    def _norm_cert(value: Any) -> str:
+        """Normalize certificate values for matching: remove spaces/dashes, uppercase."""
+        if value is None:
+            return ""
+        s = str(value).strip().upper()
+        # normalize but do not alter original storage; only for matching
+        return s.replace('-', '').replace(' ', '')
+
+    def _find_matching_row(self, row: dict, df_excel: pd.DataFrame) -> pd.DataFrame:
+        """Find matching rows in Excel data using certificate number (tolerant of dashes)."""
+        cert_col = self._find_cert_column(df_excel)
+        if cert_col is None:
+            return pd.DataFrame()  # no cert column
+        target = self._norm_cert(row.get("cert_number"))
+        if not target:
+            return pd.DataFrame()
+        norm_series = df_excel[cert_col].astype(str).map(self._norm_cert)
+        cert_match = df_excel[norm_series == target]
         return cert_match
 
     def _process_voluntary_percentage(self, sheet: xw.Sheet, row: dict, match_row: pd.Series) -> None:
-        """Process voluntary percentage differences and update salary."""
+        """Process voluntary percentage differences and update salary.
+
+        Uses a tolerance of 0.5 percentage points when comparing.
+        """
         current_value = sheet.range(f"N{match_row['__excel_row']}").value
-        current_value = round(float(current_value) * 100) if current_value is not None else 0
-        row_value = round(float(row['voluntary_percentage'])) if row['voluntary_percentage'] is not None else 0
-        
-        if current_value != row_value:
-            self.errors.append({**row, "type":'voluntary_mismatch', "error": f"Voluntary % mismatch: {current_value}% != {row_value}%"})
-        
+        try:
+            current_pct = float(current_value) * 100 if current_value is not None else 0.0
+        except Exception:
+            current_pct = 0.0
+        try:
+            row_pct = float(row.get('voluntary_percentage') or 0.0)
+        except Exception:
+            row_pct = 0.0
+
+        if abs(current_pct - row_pct) > 0.5:
+            self.errors.append({
+                **row,
+                "type": 'voluntary_mismatch',
+                "error": f"Voluntary % mismatch: {round(current_pct,1)}% != {round(row_pct,1)}%"
+            })
+
         excel_row = int(match_row["__excel_row"])
-        sheet.range(f"D{excel_row}").value = row["salary"]
+        sheet.range(f"D{excel_row}").value = row.get("salary")
 
 
-    def process_form(self,data):
+    def process_form(self, data: List[Dict[str, Any]]):
         """
         Updates the Sagicor form with the provided data and tracks differences in voluntary percentages.
         Returns a tuple: (errors_df, unmatched_df)
@@ -82,13 +132,13 @@ class Sagicor:
                     
                     if matches.empty:
                         # Certificate not found in form
-                        self.errors.append({**row,"type":'cert_not_found', "error": "Certificate number not found in Sagicor form"})
+                        self.errors.append({**row, "type": 'cert_not_found', "error": "Certificate number not found in Sagicor form"})
                     else:
                         # Process each match
                         for _, match_row in matches.iterrows():
                             self._process_voluntary_percentage(sheet, row, match_row)
   
-                return self.get_errors_summary(),self.errors
+                return self.get_errors_summary(), self.errors
                 
         except FileNotFoundError:
             raise FileNotFoundError(f"Sagicor form not found at: {self.form_path}")
@@ -118,21 +168,18 @@ class Sagicor:
 
         return summary
 
+def process_sagicor_form(form_path: str, data: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Pure function wrapper to process a single Sagicor form.
 
-def process_sagicor_form():
-    try:
-        form_path = request.json.get('form_path')
-        if not form_path:
-            raise Exception("Form path is required")
-        
-        data = request.json.get('data')
-        if not data:
-            raise Exception("Data is required")
-        sagicor = Sagicor(form_path)
-        summary,errors = sagicor.process_form(data)
-        return jsonify(summary,errors),200
-    except Exception as e:
-        raise Exception(f"Error processing Sagicor form: {str(e)}")
+    Returns { ok, summary, errors }
+    """
+    if not form_path:
+        return {"ok": False, "message": "Form path is required"}
+    if not isinstance(data, list):
+        return {"ok": False, "message": "Data must be an array"}
+    sagicor = Sagicor(form_path)
+    summary, errors = sagicor.process_form(data)
+    return {"ok": True, "summary": summary, "errors": errors}
 
 
 

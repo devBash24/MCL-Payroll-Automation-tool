@@ -64,8 +64,9 @@ export const PayrollProvider = ({ children }: { children: React.ReactNode }) => 
     try {
       const target = files.find((f) => f.id === id);
       if (!target) return;
-      const data: IPayrollRow[] = await (window as any).api?.parseCsvData(target.path);
-      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'done', rows: data } : f)));
+      const resp = await (window as any).api?.parseCsvData(target.path);
+      const rows: IPayrollRow[] = Array.isArray(resp?.data) ? resp.data : Array.isArray(resp) ? resp : [];
+      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'done', rows } : f)));
     } catch (err: any) {
       setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error', message: String(err?.message || err) } : f)));
     }
@@ -79,8 +80,8 @@ export const PayrollProvider = ({ children }: { children: React.ReactNode }) => 
     setStep(3);
   }, [files, parseOne]);
 
-  const nextStep = () => setStep((s) => Math.min(4, (s + 1) as WizardStep));
-  const prevStep = () => setStep((s) => Math.max(1, (s - 1) as WizardStep));
+  const nextStep = () => setStep((s) => Math.min(4, (s + 1) as WizardStep) as WizardStep);
+  const prevStep = () => setStep((s) => Math.max(1, (s - 1) as WizardStep) as WizardStep);
 
   const summary = useMemo(() => {
     const allRows = files.flatMap((f) => f.rows || []);

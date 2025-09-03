@@ -1,49 +1,88 @@
-import pandas as pd
-from typing import Optional, Dict
-from flask import jsonify
-import re
+import logging
 import os
-from flask import request
-def parse_pension_data(filepath: str):
-        """
-        Parse spreadsheet file (Excel or CSV) to extract pension data
-        
-        Optimized version with better error handling and performance
-        """
-        ext = os.path.splitext(filepath)[1].lower()
-        if ext in [".xlsx", ".xls"]:
-            df_raw = pd.read_excel(filepath, header=None)
-        elif ext == ".csv":
-            df_raw = pd.read_csv(filepath, header=None)
+import re
+import pandas as pd
+import zipfile
+from typing import Optional, Dict, List, Tuple, Any
+
+logger = logging.getLogger(__name__)
+def parse_pension_data(filepath: str) -> List[list]:
+    """Parse spreadsheet (Excel or CSV) and extract rows following the PENS marker.
+
+    Returns a list of rows: [employee_str, ee, er, total]
+    """
+    ext = os.path.splitext(filepath)[1].lower()
+    if ext == ".xlsx":
+        # Guard against mislabeled CSVs with .xlsx extension
+        if not zipfile.is_zipfile(filepath):
+            try:
+                return _read_csv_as_dataframe(filepath)
+            except Exception as e:
+                raise ValueError(
+                    "File has .xlsx extension but is not a valid Excel file. "
+                    "If it's a CSV, rename to .csv or re-export as real .xlsx."
+                ) from e
+        df_raw = pd.read_excel(filepath, header=None, engine="openpyxl")
+    elif ext == ".xls":
+        # Try legacy .xls via xlrd if available; otherwise attempt CSV fallback
+        try:
+            df_raw = pd.read_excel(filepath, header=None, engine="xlrd")
+        except Exception:
+            # Some .xls files are actually CSV or unsupported; try CSV
+            try:
+                return _read_csv_as_dataframe(filepath)
+            except Exception as e:
+                raise ValueError(
+                    "Could not read .xls file. Install xlrd<2.0 or save the file as .xlsx/.csv."
+                ) from e
+    elif ext == ".csv":
+        df_raw = _read_csv_as_dataframe(filepath)
+    else:
+        # Unknown extension: try to detect ZIP (xlsx) or CSV
+        if zipfile.is_zipfile(filepath):
+            df_raw = pd.read_excel(filepath, header=None, engine="openpyxl")
         else:
-            raise ValueError("Unsupported file type. Please select CSV or Excel file.")
-        print("Starting to parse excel data...")
-        data = []
-        for _, row in df_raw.iterrows():
-            values = row.tolist()
-            for idx, val in enumerate(values):
-                if str(val).strip().upper() == "PENS":
-                    emp = None
-                    ee = er = total = None
-                    for next_val in values[idx + 1:]:
-                        val_str = str(next_val).strip()
-                        if emp is None and val_str != "nan":
-                            emp = val_str
+            try:
+                df_raw = _read_csv_as_dataframe(filepath)
+            except Exception:
+                raise ValueError("Unsupported file type. Please select CSV or Excel file.")
+    logger.info("Starting to parse data: %s", filepath)
+    data: List[list] = []
+    for _, row in df_raw.iterrows():
+        values = row.tolist()
+        for idx, val in enumerate(values):
+            if str(val).strip().upper() == "PENS":
+                emp = None
+                ee = er = total = None
+                for next_val in values[idx + 1:]:
+                    val_str = str(next_val).strip()
+                    if val_str == "" or val_str.lower() == "nan":
+                        continue
+                    if emp is None:
+                        emp = val_str
+                        continue
+                    if is_numeric(val_str):
+                        num_val = float(val_str)
+                        if ee is None:
+                            ee = num_val
+                        elif er is None:
+                            er = num_val
+                        elif total is None:
+                            total = num_val
+                            break
+                if emp and ee is not None and er is not None and total is not None:
+                    data.append([emp, ee, er, total])
+                break
+    return data
 
-                        elif val_str.replace(".", "", 1).isdigit():
-                            num_val = float(val_str)
-                            if ee is None:
-                                ee = num_val
-                            elif er is None:
-                                er = num_val
-                            elif total is None:
-                                total = num_val
-                                break  # All found
 
-                    if emp and ee is not None and er is not None and total is not None:
-                        data.append([emp, ee, er, total])
-                    break 
-        return data
+def _read_csv_as_dataframe(filepath: str) -> pd.DataFrame:
+    """Read CSV with common Windows encodings and Python engine."""
+    try:
+        return pd.read_csv(filepath, header=None, encoding="utf-8-sig", engine="python")
+    except UnicodeDecodeError:
+        # Fallback to cp1252 for common Windows-exported CSVs
+        return pd.read_csv(filepath, header=None, encoding="cp1252", engine="python", errors="ignore")
 def extract_pension_data(values: list) -> Optional[list]:
         """Extract employee and pension amounts from row values"""
         emp = None
@@ -89,7 +128,7 @@ def is_numeric(value: str) -> bool:
         float(value)
         return True
     except ValueError:
-        return 
+        return False
 
 def split_employee_string(name_str: str) -> Dict[str, str]:
     """
@@ -150,65 +189,100 @@ def calculate_total_contribution(employer_amount: float, employee_amount: float)
 
 
 
-def calculate_employee_data(pension_data: list,data:list,settings:dict):
+def calculate_employee_data(pension_data: list, data: list, settings: dict) -> list:
     employee_data = []
+    baseline_by_id = {str(item.get("id", "")).strip(): item for item in data if isinstance(item, dict)}
+    # Also index by name for cases where id is missing
+    def _key_name(first: str, last: str) -> str:
+        return f"{(first or '').strip().lower()}|{(last or '').strip().lower()}"
+
+    baseline_by_name = {
+        _key_name(item.get("first_name", ""), item.get("last_name", "")): item
+        for item in data
+        if isinstance(item, dict)
+    }
+    employer_rate = settings.get("employer_rate", 0.0)
+    if not isinstance(employer_rate, (int, float)) or employer_rate <= 0:
+        raise ValueError("Invalid employer_rate in settings")
     for row in pension_data:
         cert_number = ""
         company = ""
-        for item in data:
-            if item["id"] == row["id"]:
-                cert_number = item["cert_number"]
-                company = item["company"]
-                break
-        salary = calculate_salary(row["er"], settings["employer_rate"])
-        voluntary_contribution = calculate_voluntary_contribution(row["ee"], salary,settings)
+        row_id = str(row.get("id", "")).strip()
+        existing = baseline_by_id.get(row_id) if row_id else None
+        if not existing:
+            # fallback to name match when id is absent/not found
+            existing = baseline_by_name.get(_key_name(row.get("first_name", ""), row.get("last_name", "")))
+        if existing:
+            cert_number = existing.get("cert_number") or ""
+            company = existing.get("company") or ""
+        salary = calculate_salary(row["er"], float(employer_rate))
+        voluntary_contribution = calculate_voluntary_contribution(row["ee"], salary, settings)
         voluntary_percentage = calculate_voluntary_percentage(voluntary_contribution, salary)
         total_contribution = calculate_total_contribution(row["er"], row["ee"])
+        # Build a user-facing note about presence and certificate status
+        in_db = existing is not None
+        has_cert = bool(cert_number)
+        if not in_db and not has_cert:
+            note = "new employee; missing cert number"
+        elif not in_db:
+            note = "new employee"
+        elif not has_cert:
+            note = "missing cert number"
+        else:
+            note = "in database"
+
         employee_data.append({
-            "id": row["id"],
-            "first_name": row["first_name"],
-            "last_name": row["last_name"],
+            "id": row.get("id", ""),
+            "first_name": row.get("first_name", ""),
+            "last_name": row.get("last_name", ""),
             "salary": salary,
-            "ee": row["ee"],
-            "er": row["er"],
+            "ee": row.get("ee", 0),
+            "er": row.get("er", 0),
             "voluntary_contribution": voluntary_contribution,
             "voluntary_percentage": voluntary_percentage,
             "total_contribution": total_contribution,
             "cert_number": cert_number,
-            "company": company
+            "company": company,
+            "note": note,
         })
     return employee_data
 
-def parse_csv_data(data:list,settings:dict):
+def parse_csv_data(filepath: str, data: list, settings: dict) -> Tuple[Dict[str, Any], int]:
     try:
-        filepath = request.json["filepath"]
         if not filepath:
-            return jsonify(message="No filepath provided"), 400
-
+            return {"ok": False, "message": "No filepath provided"}, 400
         if not os.path.exists(filepath):
-            return jsonify(message="This csv file does not exist"), 400
-        if not data:
-            return jsonify(message="No data provided"), 400
+            return {"ok": False, "message": "This file does not exist"}, 400
+        if data is None:
+            return {"ok": False, "message": "No baseline data provided"}, 400
         if not settings:
-            return jsonify(message="No settings provided"), 400
+            return {"ok": False, "message": "No settings provided"}, 400
 
         pension_data = parse_pension_data(filepath)
         if not pension_data:
-            print("No pension data found")
-            return jsonify(message="No pension data found"), 400
+            logger.warning("No pension data found")
+            return {"ok": False, "message": "No pension data found"}, 400
         transform_pension_data = []
         for row in pension_data:
-            transform_pension_data.append(extract_pension_data(row))
-    
+            parsed = extract_pension_data(row)
+            if parsed:
+                transform_pension_data.append(parsed)
+
         if not transform_pension_data:
-            print("Error extracting pension data")
-            return jsonify(message="No transformed pension data found"), 400
-        employee_data = calculate_employee_data(transform_pension_data,data,settings)
-        return jsonify(employee_data), 200
+            logger.warning("No transformed pension data found")
+            return {"ok": False, "message": "No transformed pension data found"}, 400
+        employee_data = calculate_employee_data(transform_pension_data, data, settings)
+        return {
+            "ok": True,
+            "data": employee_data,
+            "meta": {
+                "input_rows": len(pension_data),
+                "parsed_rows": len(transform_pension_data),
+                "output_rows": len(employee_data)
+            }
+        }, 200
     except Exception as e:
-        print(f"Error: {e}")
-        return jsonify(message=f"Error: {e}"), 500
-
-
+        logger.exception("Error: %s", e)
+        return {"ok": False, "message": f"Error: {e}"}, 500
 
 

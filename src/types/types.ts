@@ -33,6 +33,7 @@ export interface IPayrollRow {
     total_contribution: number;
     cert_number: string;
     company: string;
+    note?: string;
 }
 
 export type FileStatus = 'queued' | 'processing' | 'done' | 'error';

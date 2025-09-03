@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { usePayroll } from '../../context/payrollContext';
 import type { IPayrollFile } from '../../types/types';
+import { ProgressBar } from '../ui/ProgressBar';
 
 const StatusPill: React.FC<{ status: IPayrollFile['status'] }> = ({ status }) => {
   const map: Record<string, string> = {
@@ -17,16 +18,26 @@ export const StatusTable: React.FC = () => {
 
   if (!files.length) return null;
 
+  const total = files.length;
+  const done = files.filter((f) => f.status === 'done').length;
+  const processing = files.filter((f) => f.status === 'processing').length > 0;
+  const label = processing ? 'Processing files…' : done === total ? 'Completed' : 'Ready';
+
   return (
     <div className="rounded-xl border bg-white p-3 shadow">
       <div className="flex items-center justify-between mb-2">
         <div className="text-sm font-semibold">Parse Status</div>
-        <button
-          className="rounded bg-gray-900 px-3 py-1.5 text-white text-sm hover:bg-gray-800"
-          onClick={parseAll}
-        >
-          Parse Files
-        </button>
+        <div className="flex items-center gap-3">
+          <div className="hidden sm:block min-w-[180px]">
+            <ProgressBar value={done} max={total} label={label} />
+          </div>
+          <button
+            className="rounded bg-gray-900 px-3 py-1.5 text-white text-sm hover:bg-gray-800"
+            onClick={parseAll}
+          >
+            {processing ? 'Processing…' : 'Parse Files'}
+          </button>
+        </div>
       </div>
       <table className="w-full text-sm">
         <thead>
@@ -56,4 +67,3 @@ export const StatusTable: React.FC = () => {
     </div>
   );
 };
-

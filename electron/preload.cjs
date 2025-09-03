@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('api', {
 
   fetchAppData: () => ipcRenderer.invoke('fetch-app-data'),
   fetchEmployeeData: () => ipcRenderer.invoke('fetch-employee-data'),
+  fetchEmployees: () => ipcRenderer.invoke('fetch-employee-data'),
+  getSettings: () => ipcRenderer.invoke('get-settings'),
   updateEmployeeData: (data) => ipcRenderer.invoke('update-employee-data', data),
   parseCsvData: (filepath) => ipcRenderer.invoke('parse-csv-data', filepath),
   openFilesDialog: () => ipcRenderer.invoke('dialog-open-files'),

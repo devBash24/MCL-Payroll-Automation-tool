@@ -1,18 +1,15 @@
 from flask import Flask, jsonify, request
 from flask_cors import CORS
-from utils.dashboard import get_app_data
-from utils.database import Database
+from services.settings import SettingsService, Settings
+from services.store import JsonEmployeeStore
 import logging
 from utils.parse_csv import parse_csv_data
-import json
 import os
 import sys
 import socket
 from utils.process_sagicor import process_sagicor_form
 from waitress import serve
 from contextlib import closing
-import logging
-import xlwings as xw
 logger = logging.getLogger(__name__)
 # Determine a safe, per-user writable data directory
 APP_NAME = "PayrollTool"
@@ -64,64 +61,18 @@ os.makedirs(DATA_DIR, exist_ok=True)
 SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
 
 DEFAULT_SETTINGS = {
+    # retained for reference; actual defaults are managed by SettingsService
     "min_employee_rate": 0.03,
     "employer_rate": 0.04,
     "auto_save": False,
-    # Store app data within the per-user data directory by default
-    "employee_data_path": os.path.join(DATA_DIR, "data.json"),
+    "employee_data_path": os.path.join(DATA_DIR, "employees.json"),
     "logs_path": os.path.join(DATA_DIR, "logs.txt"),
 }
 
-def find_available_port(start_port=5001):
-    """Find an available port starting from start_port"""
-    for port in range(start_port, start_port + 100):
-        try:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                s.bind(('127.0.0.1', port))
-                return port
-        except OSError:
-            continue
-    raise Exception("No available port found")
-
-def notify_electron_port(port):
-    """Send port information to Electron via socket"""
-    electron_port = os.getenv('ELECTRON_SOCKET_PORT')
-    if not electron_port:
-        print("No ELECTRON_SOCKET_PORT found, skipping notification")
-        return
-        
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.connect(('127.0.0.1', int(electron_port)))
-            message = json.dumps({
-                'type': 'backend_port',
-                'port': port
-            })
-            s.send(message.encode())
-            print(f"Notified Electron of port {port}")
-    except Exception as e:
-        print(f"Failed to notify Electron: {e}")
-
 def init_app():
-    # Ensure settings file exists with sane defaults
-    if not os.path.exists(SETTINGS_PATH):
-        with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
-            json.dump(DEFAULT_SETTINGS, f)
-
-    # Load settings
-    with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
-        settings = json.load(f)
-
-    # Ensure parent directory for employee data exists
-    emp_dir = os.path.dirname(settings.get("employee_data_path", ""))
-    if emp_dir and not os.path.exists(emp_dir):
-        os.makedirs(emp_dir, exist_ok=True)
-
-    # Ensure employee data file exists (initialize as empty list)
-    if not os.path.exists(settings["employee_data_path"]):
-        with open(settings["employee_data_path"], "w", encoding="utf-8") as f:
-            json.dump([], f)
-    logger.info(f"Settings loaded: {settings}")
+    # Use SettingsService to manage defaults and files
+    svc = SettingsService(DATA_DIR, SETTINGS_PATH)
+    settings = svc.load().to_dict()
     return settings
 
 def create_app():
@@ -132,8 +83,9 @@ def create_app():
     CORS(app)
 
     settings = init_app()
-    client = Database(settings["employee_data_path"])
-    db = client.init_db()
+    settings_svc = SettingsService(DATA_DIR, SETTINGS_PATH)
+    store = JsonEmployeeStore(settings["employee_data_path"]) 
+    db = store.get_all()
 
     @app.route("/api/health", methods=["GET"])
     def health():
@@ -143,95 +95,94 @@ def create_app():
     def hello():
         return jsonify(ok=True, message="Hello from Flask Bash!")
 
-    @app.route("/api/app-data", methods=["GET"])
-    def app_data():
-        # Normalize to an array for the frontend
-        normalized = db if isinstance(db, list) else []
-        return jsonify({"data": normalized, "settings": settings}), 200
+    @app.route("/api/settings", methods=["GET"])
+    def get_settings():
+        try:
+            # Perform legacy migration when settings are requested
+            migrated = settings_svc.migrate_legacy_employee_path()
+            return jsonify({"settings": migrated.to_dict()}), 200
+        except Exception as e:
+            return jsonify(ok=False, message="Failed to read settings", details=str(e)), 500
 
-    @app.route("/api/update-employee", methods=["POST"])
-    def update_employee():
-        data = request.get_json(silent=True) or {}
-        if data:
-            client.save_db(data)
-            return jsonify(message="Employee data updated successfully"), 200
-        else:
-            return jsonify(message="No data provided"), 400
+    @app.route("/api/settings", methods=["PUT"])  # partial update
+    def put_settings():
+        nonlocal settings, store, db
+        payload = request.get_json(silent=True) or {}
+        try:
+            updated = settings_svc.update(payload)
+            settings = updated.to_dict()
+            store = JsonEmployeeStore(settings["employee_data_path"])  # refresh if path changed
+            db = store.get_all()
+            return jsonify({"settings": settings}), 200
+        except Exception as e:
+            return jsonify(ok=False, message="Failed to update settings", details=str(e)), 400
+
+    @app.route("/api/employees", methods=["GET"])
+    def get_employees():
+        try:
+            return jsonify({"data": store.get_all()}), 200
+        except Exception as e:
+            return jsonify(ok=False, message="Failed to read employees", details=str(e)), 500
+
+    @app.route("/api/employees", methods=["PUT"])  # replace all
+    def put_employees():
+        try:
+            payload = request.get_json(silent=True)
+            if not isinstance(payload, list):
+                return jsonify(ok=False, message="Body must be an array of employees"), 400
+            store.save_all(payload)
+            return jsonify(ok=True), 200
+        except Exception as e:
+            return jsonify(ok=False, message="Failed to save employees", details=str(e)), 500
 
     @app.route("/api/parse-csv", methods=["POST"])
     def parse_csv():
-        return parse_csv_data(db, settings)
+        try:
+            payload = request.get_json(silent=True) or {}
+            filepath = payload.get("filepath")
+            resp, status = parse_csv_data(filepath, store.get_all(), settings_svc.load().to_dict())
+            return jsonify(resp), status
+        except Exception as e:
+            return jsonify({"ok": False, "message": "Failed to parse CSV", "details": str(e)}), 500
 
     @app.route("/api/process-sagicor", methods=["POST"])
     def process_sagicor():
-        payload = request.get_json(silent=True) or {}
-        form_paths = payload.get("form_paths", [])
-        data = payload.get("data", {})
-        return process_sagicor_form(form_paths=form_paths, data=data)
-
-    @app.route("/api/update-settings", methods=["POST"])
-    def update_settings():
-        nonlocal settings, client, db
-        payload = request.get_json(silent=True) or {}
-
-        # Only allow known keys
-        allowed_keys = set(DEFAULT_SETTINGS.keys())
-        updated = False
-        new_settings = dict(settings)
-        for k, v in payload.items():
-            if k in allowed_keys and v is not None:
-                new_settings[k] = v
-                updated = True
-
-        if not updated:
-            return jsonify(message="No valid settings provided"), 400
-
-        # Ensure directories/files exist for paths
-        emp_path = new_settings.get("employee_data_path")
-        if emp_path:
-            emp_dir = os.path.dirname(emp_path)
-            if emp_dir and not os.path.exists(emp_dir):
-                os.makedirs(emp_dir, exist_ok=True)
-            if not os.path.exists(emp_path):
-                # Initialize as empty list to match frontend expectations
-                with open(emp_path, "w", encoding="utf-8") as f:
-                    json.dump([], f)
-
-        logs_path = new_settings.get("logs_path")
-        if logs_path:
-            logs_dir = os.path.dirname(logs_path)
-            if logs_dir and not os.path.exists(logs_dir):
-                os.makedirs(logs_dir, exist_ok=True)
-            if not os.path.exists(logs_path):
-                with open(logs_path, "a", encoding="utf-8"):
-                    pass
-        
-    @app.route("/api/excel", methods=["GET"])
-    def excel():
-        wb = None
+        from utils.process_sagicor import process_sagicor_form as run_form
         try:
-            wb = xw.Book("C:/Users/bashj/OneDrive/Documents/Projects/Payroll tool/backend/V12-Contribution Listing - SAMPLE.xlsx")
-            yield wb
-        finally:
-            if wb:
-                wb.activate()
-                wb.save()
-        return jsonify(message="Excel file saved"), 200
+            payload = request.get_json(silent=True) or {}
+            rows = payload.get("data") or []
+            # Accept either single form_path or form_paths array
+            if payload.get("form_path"):
+                res = run_form(payload["form_path"], rows)
+                status = 200 if res.get("ok") else 400
+                return jsonify(res), status
+            form_paths = payload.get("form_paths") or []
+            if isinstance(form_paths, list) and len(form_paths) == 1:
+                res = run_form(form_paths[0], rows)
+                status = 200 if res.get("ok") else 400
+                return jsonify(res), status
+            elif isinstance(form_paths, list) and len(form_paths) > 1:
+                results = []
+                stats = {"total_files": len(form_paths), "succeeded": 0, "failed": 0}
+                for p in form_paths:
+                    try:
+                        r = run_form(p, rows)
+                        r["form_path"] = p
+                        results.append(r)
+                        if r.get("ok"):
+                            stats["succeeded"] += 1
+                        else:
+                            stats["failed"] += 1
+                    except Exception as e:
+                        results.append({"ok": False, "message": str(e), "form_path": p})
+                        stats["failed"] += 1
+                return jsonify({"results": results, "stats": stats}), 200
+            else:
+                return jsonify({"ok": False, "message": "form_path or form_paths is required"}), 400
+        except Exception as e:
+            return jsonify({"ok": False, "message": "Error processing Sagicor form", "details": str(e)}), 500
 
-        # Persist to disk
-        with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
-            json.dump(new_settings, f)
-
-        # Swap in-memory settings and DB client if path changed
-        settings = new_settings
-        try:
-            client = Database(settings["employee_data_path"])
-            db = client.init_db()
-        except Exception:
-            # Keep previous db on failure
-            pass
-
-        return jsonify(message="Settings updated", settings=settings), 200
+    # Legacy POST /api/update-settings removed; use PUT /api/settings instead
 
     return app
 

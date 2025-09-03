@@ -24,14 +24,21 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
 
     const refreshAppData = async () => {
         try {
-            const resp = await window.api?.fetchAppData();
-            const arr = Array.isArray(resp?.data)
-                ? resp.data
-                : Array.isArray(resp)
-                ? resp
-                : [];
-            setData(arr as IAppData[]);
-            setSettings((resp && resp.settings) || null);
+            // 1) Trigger settings migration and get latest settings
+            let latestSettings: IAppSettings | null = null;
+            try {
+                latestSettings = (await window.api?.getSettings?.()) || null;
+            } catch (e) {
+                // ignore; will try combined endpoint as fallback
+            }
+
+            // 2) Fetch employees via split endpoint only
+            let employees: IAppData[] | null = null;
+            const respEmp = await window.api?.fetchEmployees?.();
+            employees = Array.isArray(respEmp) ? (respEmp as IAppData[]) : [];
+
+            setData(employees || []);
+            setSettings(latestSettings);
         } catch (error) {
             console.error('Failed to fetch app data:', error);
             // Don't set empty data if backend isn't ready yet
