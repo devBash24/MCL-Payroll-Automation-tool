@@ -130,6 +130,7 @@ export const SagicorTable: React.FC = () => {
       <Modal
         isOpen={!!activeErrors?.open}
         title="Processing Results"
+        size="xl"
         onClose={() => setActiveErrors(null)}
       >
         {activeErrors && (() => {

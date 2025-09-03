@@ -8,17 +8,23 @@ interface ModalProps {
   onClose: () => void;
   footer?: React.ReactNode;
   children: React.ReactNode;
+  size?: 'md' | 'lg' | 'xl' | 'full';
 }
 
-const Modal: React.FC<ModalProps> = ({ isOpen, open, title, onClose, footer, children }) => {
+const Modal: React.FC<ModalProps> = ({ isOpen, open, title, onClose, footer, children, size = 'xl' }) => {
   const visible = typeof open === 'boolean' ? open : !!isOpen;
   if (!visible) return null;
+  const sizeClass =
+    size === 'full' ? 'max-w-[90vw]' :
+    size === 'xl' ? 'max-w-6xl' :
+    size === 'lg' ? 'max-w-4xl' :
+    'max-w-3xl';
   const modalContent = (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center">
       <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative z-[10000] max-h-[85vh] w-[95vw] max-w-4xl overflow-auto rounded-xl bg-white p-4 shadow-xl">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="text-lg font-semibold">{title}</div>
+      <div className={`relative z-[10000] max-h-[90vh] w-[96vw] ${sizeClass} overflow-auto rounded-xl bg-white p-6 shadow-xl`}>
+        <div className="mb-4 flex items-center justify-between">
+          <div className="text-xl font-semibold">{title}</div>
           <button className="rounded border px-2 py-1 text-sm" onClick={onClose}>Close</button>
         </div>
         <div>{children}</div>
