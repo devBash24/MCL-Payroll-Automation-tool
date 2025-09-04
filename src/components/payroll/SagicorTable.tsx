@@ -9,6 +9,10 @@ interface PerFileState {
   processing?: boolean;
   error?: string;
   result?: any; // summary + errors from backend
+  live?: {
+    total: number;
+    index: number;
+  } | null;
 }
 
 export const SagicorTable: React.FC = () => {
@@ -40,6 +44,62 @@ export const SagicorTable: React.FC = () => {
       const msg = String(err?.message || err);
       showError('Failed to process Sagicor', msg);
       setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, error: msg } }));
+    }
+  };
+
+  const processFileLive = async (f: IPayrollFile) => {
+    try {
+      const formPath = perFile[f.id]?.formPath;
+      if (!formPath) throw new Error('Please choose a Sagicor form for this file');
+      const rows = f.rows || [];
+      // Get backend host/port from status API
+      const status = await (window as any).api?.getBackendStatus();
+      if (!status?.host || !status?.port) throw new Error('Backend not ready');
+      const url = `http://${status.host}:${status.port}/api/process-sagicor/stream`;
+      setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: true, live: { total: rows.length, index: 0 }, error: undefined } }));
+
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ form_path: formPath, data: rows })
+      });
+      if (!resp.ok || !resp.body) {
+        throw new Error(`Stream failed: ${resp.status}`);
+      }
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      const handleEvent = (obj: any) => {
+        if (!obj || typeof obj !== 'object') return;
+        if (obj.event === 'row_start') {
+          setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], live: { total: obj.total || (prev[f.id]?.live?.total || rows.length), index: obj.index || 0 } } }));
+        } else if (obj.event === 'complete') {
+          setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, result: { ok: obj.ok, summary: obj.summary, errors: obj.errors }, live: null } }));
+        } else if (obj.event === 'error') {
+          setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, error: String(obj.message || 'Stream error'), live: null } }));
+        }
+      };
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        // Parse SSE data: split on double newline
+        let idx;
+        while ((idx = buf.indexOf('\n\n')) !== -1) {
+          const chunk = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          // Extract data: lines beginning with 'data: '
+          const lines = chunk.split('\n');
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              const jsonStr = line.slice(6);
+              try { handleEvent(JSON.parse(jsonStr)); } catch { /* ignore */ }
+            }
+          }
+        }
+      }
+    } catch (err: any) {
+      setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, error: String(err?.message || err), live: null } }));
     }
   };
 
@@ -107,7 +167,14 @@ export const SagicorTable: React.FC = () => {
                     </div>
                   </td>
                   <td className="py-2 pr-4 text-sm">
-                    {st.processing ? (
+                    {st.processing && st.live ? (
+                      <div className="flex items-center gap-2">
+                        <div className="h-2 w-24 rounded bg-slate-200 overflow-hidden">
+                          <div className="h-full bg-brand-600" style={{ width: `${Math.max(0, Math.min(100, Math.round((st.live.index || 0) * 100 / Math.max(1, st.live.total || 1))))}%` }} />
+                        </div>
+                        <span className="text-slate-700">{st.live.index || 0}/{st.live.total || 0}</span>
+                      </div>
+                    ) : st.processing ? (
                       <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-800">Processing…</span>
                     ) : st.error ? (
                       <span className="rounded bg-red-100 px-2 py-0.5 text-red-800" title={st.error}>Error</span>
@@ -124,6 +191,9 @@ export const SagicorTable: React.FC = () => {
                   <td className="py-2 space-x-2">
                     <button className="rounded bg-brand-600 px-3 py-1.5 text-white text-sm hover:bg-brand-700" onClick={() => processFile(f)} disabled={st.processing || !st.formPath}>
                       Process
+                    </button>
+                    <button className="rounded border px-3 py-1.5 text-sm" onClick={() => processFileLive(f)} disabled={st.processing || !st.formPath}>
+                      Process (Live)
                     </button>
                     <button className="rounded border px-3 py-1.5 text-sm" onClick={() => setActiveErrors({ fileId: f.id, open: true })} disabled={!st.result}>
                       View Results

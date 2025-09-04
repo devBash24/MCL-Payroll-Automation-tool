@@ -13,6 +13,9 @@ import pandas as pd
 from waitress import serve
 from contextlib import closing
 import json
+import threading
+import queue
+from flask import Response, stream_with_context
 logger = logging.getLogger(__name__)
 # Determine a safe, per-user writable data directory
 APP_NAME = "PayrollTool"
@@ -376,6 +379,61 @@ def create_app():
                 return jsonify({"ok": False, "message": "form_path or form_paths is required"}), 400
         except Exception as e:
             return jsonify({"ok": False, "message": "Error processing Sagicor form", "details": str(e)}), 500
+
+    @app.route("/api/process-sagicor/stream", methods=["POST"])  # SSE streaming progress
+    def process_sagicor_stream():
+        try:
+            payload = request.get_json(silent=True) or {}
+            rows = payload.get("data") or []
+            form_path = (payload.get("form_path") or "").strip()
+            if not form_path:
+                return jsonify({"ok": False, "message": "form_path is required"}), 400
+
+            q: "queue.Queue[dict | None]" = queue.Queue()
+
+            def sse(data: dict) -> str:
+                try:
+                    return f"data: {json.dumps(data)}\n\n"
+                except Exception as e:
+                    # Ensure we never break the stream on serialization
+                    return f"data: {{\"ok\":false,\"event\":\"error\",\"message\":{json.dumps(str(e))}}}\n\n"
+
+            def progress(ev: dict):
+                try:
+                    q.put(ev)
+                except Exception:
+                    pass
+
+            def worker():
+                try:
+                    from utils.process_sagicor import Sagicor
+                    sagicor = Sagicor(form_path)
+                    summary, errors = sagicor.process_form(rows, progress_callback=progress)
+                    q.put({"event": "complete", "ok": True, "summary": summary, "errors": errors})
+                except Exception as e:
+                    q.put({"event": "error", "ok": False, "message": str(e)})
+                finally:
+                    q.put(None)
+
+            t = threading.Thread(target=worker, daemon=True)
+            t.start()
+
+            @stream_with_context
+            def generate():
+                # initial
+                yield sse({"event": "connected"})
+                while True:
+                    item = q.get()
+                    if item is None:
+                        break
+                    yield sse(item)
+
+            resp = Response(generate(), mimetype="text/event-stream")
+            resp.headers["Cache-Control"] = "no-cache"
+            resp.headers["X-Accel-Buffering"] = "no"  # disable buffering on proxies like nginx
+            return resp
+        except Exception as e:
+            return jsonify({"ok": False, "message": "Failed to start streaming", "details": str(e)}), 500
 
     # Legacy POST /api/update-settings removed; use PUT /api/settings instead
 

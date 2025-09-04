@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-from typing import Optional, Tuple, List, Dict, Any
+from typing import Optional, Tuple, List, Dict, Any, Callable
 
 import pandas as pd
 import xlwings as xw
@@ -119,7 +119,7 @@ class Sagicor:
         sheet.range(f"D{excel_row}").value = row.get("salary")
 
 
-    def process_form(self, data: List[Dict[str, Any]]):
+    def process_form(self, data: List[Dict[str, Any]], progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None):
         """
         Updates the Sagicor form with the provided data and tracks differences in voluntary percentages.
         Returns a tuple: (errors_df, unmatched_df)
@@ -137,9 +137,18 @@ class Sagicor:
                 
                 unmatched_rows_list = []
                 total_rows = len(data)
-                for row in data:
-                    # Update progress
-     
+                if progress_callback:
+                    try:
+                        progress_callback({"event": "start", "total": total_rows})
+                    except Exception:
+                        pass
+                for idx, row in enumerate(data, start=1):
+                    # Update progress per row
+                    if progress_callback:
+                        try:
+                            progress_callback({"event": "row_start", "index": idx, "total": total_rows, "id": row.get("id"), "cert_number": row.get("cert_number")})
+                        except Exception:
+                            pass
                     matches = self._find_matching_row(row, self._df_excel)
                     
                     if matches.empty:
@@ -149,8 +158,27 @@ class Sagicor:
                         # Process each match
                         for _, match_row in matches.iterrows():
                             self._process_voluntary_percentage(sheet, row, match_row)
+                            if progress_callback:
+                                try:
+                                    excel_row = int(match_row.get("__excel_row")) if match_row.get("__excel_row") is not None else None
+                                    progress_callback({
+                                        "event": "row_written",
+                                        "index": idx,
+                                        "total": total_rows,
+                                        "id": row.get("id"),
+                                        "cert_number": row.get("cert_number"),
+                                        "excel_row": excel_row
+                                    })
+                                except Exception:
+                                    pass
   
-                return self.get_errors_summary(), self.errors
+                summary = self.get_errors_summary()
+                if progress_callback:
+                    try:
+                        progress_callback({"event": "complete", "summary": summary, "errors": self.errors, "ok": True})
+                    except Exception:
+                        pass
+                return summary, self.errors
                 
         except FileNotFoundError:
             raise FileNotFoundError(f"Sagicor form not found at: {self.form_path}")
