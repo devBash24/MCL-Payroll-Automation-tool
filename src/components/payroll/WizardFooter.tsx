@@ -18,7 +18,7 @@ export const WizardFooter: React.FC<Props> = ({ onBack, onNext, nextLabel = 'Con
           </button>
         )}
         {onNext && (
-          <button onClick={onNext} disabled={disableNext} className={`rounded px-3 py-1.5 text-sm text-white ${disableNext ? 'bg-gray-400 cursor-not-allowed' : 'bg-gray-900 hover:bg-gray-800'}`}>
+          <button onClick={onNext} disabled={disableNext} className={`rounded px-3 py-1.5 text-sm text-white ${disableNext ? 'bg-gray-400 cursor-not-allowed' : 'bg-brand-600 hover:bg-brand-700'}`}>
             {nextLabel}
           </button>
         )}
@@ -28,4 +28,3 @@ export const WizardFooter: React.FC<Props> = ({ onBack, onNext, nextLabel = 'Con
 };
 
 export default WizardFooter;
-

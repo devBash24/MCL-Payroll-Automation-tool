@@ -195,7 +195,8 @@ export const CertificatesView: React.FC = () => {
         onClose={() => setShowBulkModal(false)}
         onDone={async () => {
           setShowBulkModal(false);
-          try { await window.api?.refreshAppData?.(); } catch {}
+          // Refresh via app context to pull latest employees after import
+          try { await refreshAppData(); } catch {}
         }}
       />
     </div>

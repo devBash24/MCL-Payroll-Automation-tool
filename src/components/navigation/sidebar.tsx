@@ -11,7 +11,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
 
   return (
     <aside
-      className={`${width} h-full border-r bg-white flex flex-col overflow-hidden`}
+      className={`${width} h-full border-r border-border bg-surface flex flex-col overflow-hidden`}
       aria-label="Sidebar"
     >
       {/* Brand / Header */}
@@ -22,8 +22,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
           </div>
           {!collapsed && (
             <div>
-              <div className="text-base font-semibold leading-tight text-gray-900">Payroll Pro</div>
-              <div className="text-xs text-gray-500">Automation Suite</div>
+              <div className="text-base font-semibold leading-tight text-ink-900">Payroll Pro</div>
+              <div className="text-xs text-ink-600">Automation Suite</div>
             </div>
           )}
         </div>
@@ -70,7 +70,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
 
   {/* Footer version */}
       <div className="px-2 pb-3 pt-2">
-        <div className={`rounded-md border bg-white text-center text-xs text-gray-600 ${collapsed ? 'py-1.5' : 'py-2'}`}>
+        <div className={`rounded-md border border-border bg-surface text-center text-xs text-ink-600 ${collapsed ? 'py-1.5' : 'py-2'}`}>
           {!collapsed ? 'Version 2.0.1' : 'v2.0.1'}
         </div>
       </div>
@@ -93,22 +93,22 @@ function SidebarItem({
 }) {
   const common = 'group block w-full text-left rounded-md overflow-hidden focus-visible:ring-0 focus:outline-none';
   return (
-    <NavLink to={to} end className={({ isActive }) => `${common} ${isActive ? 'bg-gray-900 text-white' : 'hover:bg-gray-100 text-gray-800'} ${collapsed ? 'p-1.5' : 'px-3 py-2'}`}>
+    <NavLink to={to} end className={({ isActive }) => `${common} ${isActive ? 'bg-brand-600 text-white' : 'hover:bg-brand-50 text-slate-800'} ${collapsed ? 'p-1.5' : 'px-3 py-2'}`}>
       {({ isActive }) => (
         <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2'}`}>
-          <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${isActive ? 'bg-white/10 text-white' : 'bg-gray-200 text-gray-800'}`}>
+          <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${isActive ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-800'}`}>
             <span>{icon}</span>
           </div>
           {!collapsed && (
             <div className="flex-1">
-              <div className={`text-sm font-semibold ${isActive ? 'text-white' : 'text-gray-900'}`}>{label}</div>
+              <div className={`text-sm font-semibold ${isActive ? 'text-white' : 'text-ink-900'}`}>{label}</div>
               {description && (
-                <div className={`text-xs ${isActive ? 'text-white/70' : 'text-gray-500'}`}>{description}</div>
+                <div className={`text-xs ${isActive ? 'text-white/80' : 'text-ink-600'}`}>{description}</div>
               )}
             </div>
           )}
           {!collapsed && (
-            <div className={`ml-auto ${isActive ? 'text-white' : 'text-gray-400'}`}>
+            <div className={`ml-auto ${isActive ? 'text-white' : 'text-slate-400'}`}>
               <span>›</span>
             </div>
           )}

@@ -7,17 +7,17 @@ type NavbarProps = {
 
 export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleSidebar }) => {
   return (
-    <header className="flex h-14 items-center justify-between border-b bg-white/70 px-3 backdrop-blur supports-[backdrop-filter]:bg-white/60 shadow-sm">
+    <header className="flex h-14 items-center justify-between border-b border-border bg-surface/70 px-3 backdrop-blur supports-[backdrop-filter]:bg-surface/60 shadow-sm">
       <div className="flex items-center gap-2">
         <button
           onClick={onToggleSidebar}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="inline-flex h-9 w-9 items-center justify-center rounded hover:bg-gray-100 active:scale-[.98] transition"
+          className="inline-flex h-9 w-9 items-center justify-center rounded hover:bg-brand-50 active:scale-[.98] transition"
         >
           <div className="space-y-1.5">
-            <span className="block h-0.5 w-5 bg-gray-800" />
-            <span className="block h-0.5 w-5 bg-gray-800" />
-            <span className="block h-0.5 w-5 bg-gray-800" />
+            <span className="block h-0.5 w-5 bg-slate-800" />
+            <span className="block h-0.5 w-5 bg-slate-800" />
+            <span className="block h-0.5 w-5 bg-slate-800" />
           </div>
         </button>
 

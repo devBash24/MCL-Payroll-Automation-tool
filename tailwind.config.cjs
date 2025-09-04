@@ -7,6 +7,14 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        background: '#FAFAFC',
+        surface: '#FFFFFF',
+        border: '#E5E7EB',
+        ink: {
+          900: '#0F172A',
+          700: '#334155',
+          600: '#475569',
+        },
         brand: {
           50: '#eef8ff',
           100: '#d9eeff',

@@ -20,7 +20,7 @@ export const CertificateHeader: React.FC<CertificateHeaderProps> = ({
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Certificate Manager</h1>
         <p className="mt-1 text-sm text-gray-600">Manage employee certificates and ensure compliance across your organization.</p>
         <div className="mt-3 flex items-center gap-2">
-          <button onClick={onAddEmployee} className="rounded bg-gray-900 px-3 py-1.5 text-sm text-white hover:bg-gray-800 flex items-center gap-1">
+          <button onClick={onAddEmployee} className="rounded bg-brand-600 px-3 py-1.5 text-sm text-white hover:bg-brand-700 flex items-center gap-1">
             <IconPlus /> Add Employee
           </button>
           {onBulkImport && (

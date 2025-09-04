@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { IAppData } from '../../types/types';
 import { useToast } from '../../context/toastContext';
+import Modal from '../ui/Modal';
 
 interface EmployeeFormModalProps {
   isOpen: boolean;
@@ -118,26 +119,8 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      {/* Backdrop */}
-      <div className="fixed inset-0 bg-black bg-opacity-50" onClick={onClose} />
-      
-      {/* Modal */}
-      <div className="flex min-h-full items-center justify-center p-4">
-        <div className="relative w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-gray-900">
-              {employee ? 'Edit Employee' : 'Add New Employee'}
-            </h2>
-            <button
-              onClick={onClose}
-              className="rounded-lg p-1 text-gray-400 hover:text-gray-600"
-            >
-              <IconClose />
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
+    <Modal isOpen={isOpen} title={employee ? 'Edit Employee' : 'Add New Employee'} onClose={onClose} size="md">
+      <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Employee ID *
@@ -237,22 +220,14 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                className="flex-1 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
               >
                 {employee ? 'Update' : 'Add'} Employee
               </button>
             </div>
           </form>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 
-function IconClose() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-    </svg>
-  );
-}
+// Close button provided by Modal header

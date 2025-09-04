@@ -3,6 +3,14 @@ from typing import Optional, Tuple, List, Dict, Any
 
 import pandas as pd
 import xlwings as xw
+import sys
+
+try:
+    import win32com.client  # type: ignore
+    import pywintypes  # type: ignore
+except Exception:  # pragma: no cover - optional, only on Windows
+    win32com = None
+    pywintypes = None
 
 
 class Sagicor:
@@ -177,6 +185,37 @@ def process_sagicor_form(form_path: str, data: List[Dict[str, Any]]) -> Dict[str
 
     Returns { ok, summary, errors }
     """
+    # Proactively check that Microsoft Excel is available on this machine.
+    # xlwings requires Excel (via COM on Windows). Without Excel installed,
+    # attempting to open the workbook will raise a COM error that isn't
+    # very user-friendly, so we detect and return a clear message.
+    def _excel_available() -> Tuple[bool, str]:
+        # Only meaningful on Windows; other OSes are not supported for this flow
+        if sys.platform != "win32":
+            # If ever supported elsewhere, adjust accordingly
+            return False, "Microsoft Excel is required and only supported on Windows"
+        # Prefer a light COM probe to avoid starting a full xlwings App when missing
+        try:
+            if win32com is None:
+                return False, "Python Win32 COM bindings not available"
+            app = win32com.Dispatch("Excel.Application")  # type: ignore[attr-defined]
+            try:
+                app.Quit()
+            except Exception:
+                pass
+            return True, ""
+        except Exception as e:
+            # Typical when Excel is not installed: com_error Invalid class string
+            return False, str(e)
+
+    ok_excel, excel_err = _excel_available()
+    if not ok_excel:
+        return {
+            "ok": False,
+            "code": "EXCEL_NOT_INSTALLED",
+            "message": "Microsoft Excel is not installed. Please install Excel to process Sagicor forms.",
+            "details": excel_err,
+        }
     if not form_path:
         return {"ok": False, "message": "Form path is required"}
     if not isinstance(data, list):

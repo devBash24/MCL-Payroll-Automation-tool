@@ -345,7 +345,11 @@ ipcMain.handle('update-employee-data', async (event, data) => {
     return resp.data;
   } catch (error) {
     console.error('Failed to update employee data:', error);
-    throw error;
+    // Surface backend validation error to renderer when available
+    const anyErr = /** @type {any} */ (error);
+    const resp = anyErr && anyErr.response && anyErr.response.data;
+    if (resp) return resp; // expected: { ok: false, message, details? }
+    return { ok: false, message: String((anyErr && anyErr.message) || anyErr) };
   }
 });
 
@@ -387,7 +391,11 @@ ipcMain.handle('bulk-import-employees', async (event, filepath, mode) => {
     return response.data;
   } catch (error) {
     console.error('Failed to bulk import employees:', error);
-    throw error;
+    // Surface backend error response to renderer when available
+    const anyErr = /** @type {any} */ (error);
+    const resp = anyErr && anyErr.response && anyErr.response.data;
+    if (resp) return resp; // expected shape: { ok: false, message, details? }
+    return { ok: false, message: String((anyErr && anyErr.message) || anyErr) };
   }
 });
 
@@ -421,7 +429,13 @@ ipcMain.handle('process-sagicor-forms', async (event, formPaths, data) => {
     return response.data;
   } catch (error) {
     console.error('Failed to process Sagicor forms:', error);
-    throw error;
+    // If backend returned a structured JSON error, surface it to the renderer
+    const anyErr = /** @type {any} */ (error);
+    const resp = anyErr && anyErr.response && anyErr.response.data;
+    if (resp) {
+      return resp; // e.g. { ok: false, code, message, details }
+    }
+    return { ok: false, message: String((anyErr && anyErr.message) || anyErr) };
   }
 });
 

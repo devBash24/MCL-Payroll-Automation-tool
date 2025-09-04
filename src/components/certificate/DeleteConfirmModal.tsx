@@ -1,5 +1,6 @@
 import React from 'react';
 import type { IAppData } from '../../types';
+import Modal from '../ui/Modal';
 
 interface DeleteConfirmModalProps {
   isOpen: boolean;
@@ -17,25 +18,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
   if (!isOpen || !employee) return null;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      {/* Backdrop */}
-      <div className="fixed inset-0 bg-black bg-opacity-50" onClick={onClose} />
-      
-      {/* Modal */}
-      <div className="flex min-h-full items-center justify-center p-4">
-        <div className="relative w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-gray-900">
-              Delete Employee
-            </h2>
-            <button
-              onClick={onClose}
-              className="rounded-lg p-1 text-gray-400 hover:text-gray-600"
-            >
-              <IconClose />
-            </button>
-          </div>
-
+    <Modal isOpen={isOpen} title="Delete Employee" onClose={onClose} size="md">
           <div className="mb-6">
             <div className="flex items-center mb-3">
               <div className="flex-shrink-0 w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
@@ -79,19 +62,11 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
               Delete Employee
             </button>
           </div>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 
-function IconClose() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-    </svg>
-  );
-}
+// Close handled by Modal header
 
 function IconWarning() {
   return (

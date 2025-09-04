@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { usePayroll } from '../../context/payrollContext';
 import type { IPayrollFile, IPayrollRow } from '../../types/types';
 import { Modal } from '../ui/Modal';
+import { useToast } from '../../context/toastContext';
 
 interface PerFileState {
   formPath?: string;
@@ -16,6 +17,7 @@ export const SagicorTable: React.FC = () => {
 
   const [perFile, setPerFile] = useState<Record<string, PerFileState>>({});
   const [activeErrors, setActiveErrors] = useState<{ fileId: string; open: boolean } | null>(null);
+  const { error: showError, warning: showWarning, info: showInfo } = useToast();
 
   const setFormPath = (id: string, formPath: string) =>
     setPerFile((prev) => ({ ...prev, [id]: { ...prev[id], formPath } }));
@@ -27,9 +29,17 @@ export const SagicorTable: React.FC = () => {
       if (!formPath) throw new Error('Please choose a Sagicor form for this file');
       const rows = f.rows || [];
       const resp = await (window as any).api?.processSagicorForms([formPath], rows);
+      // Handle special Excel-not-installed case
+      if (resp && resp.ok === false && resp.code === 'EXCEL_NOT_INSTALLED') {
+        showError('Excel is not installed', resp.message || 'Microsoft Excel is required to process Sagicor forms.');
+      } else if (resp && resp.ok === false) {
+        showError('Failed to process Sagicor', resp.message || 'An error occurred while processing the form.');
+      }
       setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], result: resp, processing: false } }));
     } catch (err: any) {
-      setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, error: String(err?.message || err) } }));
+      const msg = String(err?.message || err);
+      showError('Failed to process Sagicor', msg);
+      setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, error: msg } }));
     }
   };
 
@@ -112,7 +122,7 @@ export const SagicorTable: React.FC = () => {
                     )}
                   </td>
                   <td className="py-2 space-x-2">
-                    <button className="rounded bg-gray-900 px-3 py-1.5 text-white text-sm hover:bg-gray-800" onClick={() => processFile(f)} disabled={st.processing || !st.formPath}>
+                    <button className="rounded bg-brand-600 px-3 py-1.5 text-white text-sm hover:bg-brand-700" onClick={() => processFile(f)} disabled={st.processing || !st.formPath}>
                       Process
                     </button>
                     <button className="rounded border px-3 py-1.5 text-sm" onClick={() => setActiveErrors({ fileId: f.id, open: true })} disabled={!st.result}>

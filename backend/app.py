@@ -12,6 +12,7 @@ from utils.process_sagicor import process_sagicor_form
 import pandas as pd
 from waitress import serve
 from contextlib import closing
+import json
 logger = logging.getLogger(__name__)
 # Determine a safe, per-user writable data directory
 APP_NAME = "PayrollTool"
@@ -134,32 +135,44 @@ def create_app():
                 return jsonify(ok=False, message="Body must be an array of employees"), 400
             # Validate required fields and cert uniqueness (normalize: ignore dashes/spaces, case)
             def norm_cert(v):
-                # Preserve dashes; remove spaces and normalize case
-                if not v:
+                # Preserve dashes; remove spaces and normalize case.
+                # Treat blanks/NaN/None as empty.
+                if v is None:
                     return ""
-                return str(v).replace(" ", "").upper()
+                s = str(v).strip()
+                if not s or s.lower() in ("nan", "none"):
+                    return ""
+                return s.replace(" ", "").upper()
 
             seen_ids = set()
             seen_certs = set()
             import re
             cert_re = re.compile(r"^V120-\d{4,5}-?$", re.IGNORECASE)
+            # Map existing by id to relax validation for legacy incomplete rows
+            existing = store.get_all()
+            by_id_existing = {str(e.get("id")).strip(): e for e in existing if isinstance(e, dict) and str(e.get("id") or "").strip()}
             for idx, emp in enumerate(payload):
                 if not isinstance(emp, dict):
                     return jsonify(ok=False, message=f"Employee at index {idx} is not an object"), 400
-                # Required fields
-                for key in ("id", "first_name", "last_name", "company"):
-                    val = str(emp.get(key, ""))
-                    if not val.strip():
-                        return jsonify(ok=False, message=f"Field '{key}' is required for employee at index {idx}"), 400
-                emp_id = str(emp.get("id")).strip()
+                # ID is always required
+                emp_id = str(emp.get("id") or "").strip()
+                if not emp_id:
+                    return jsonify(ok=False, message=f"Field 'id' is required for employee at index {idx}"), 400
+                is_existing = emp_id in by_id_existing
+                # Required fields for new employees only (be lenient for legacy existing records)
+                if not is_existing:
+                    for key in ("first_name", "last_name", "company"):
+                        val = str(emp.get(key, ""))
+                        if not val.strip():
+                            return jsonify(ok=False, message=f"Field '{key}' is required for employee at index {idx}"), 400
                 if emp_id in seen_ids:
                     return jsonify(ok=False, message=f"Duplicate employee id '{emp_id}' in payload"), 400
                 seen_ids.add(emp_id)
 
-                cert_norm = norm_cert(emp.get("cert_number"))
+                raw_cert = str(emp.get("cert_number") if emp.get("cert_number") is not None else "").strip()
+                cert_norm = norm_cert(raw_cert)
                 if cert_norm:
                     # Validate format (allow trailing dash, 4 or 5 digits per business rule)
-                    raw_cert = str(emp.get("cert_number", "")).strip()
                     if not cert_re.match(raw_cert):
                         return jsonify(ok=False, message=f"Invalid certificate format at index {idx}. Use V120-xxxxx or V120-xxxxx-"), 400
                     if cert_norm in seen_certs:
@@ -252,18 +265,23 @@ def create_app():
                 seen_ids.add(emp_id)
 
                 cert = emp.get("cert_number")
-                if cert:
-                    if not cert_re.match(cert):
-                        errors.append({"index": idx, "reason": f"Invalid certificate format: {cert}"})
-                        skipped += 1
-                        continue
-                    cert_norm = norm_cert(cert)
-                    # for append: ensure not in existing; for upsert: allow if belongs to same id
-                    occupied_by_other = cert_norm in seen_certs and (not (emp_id in by_id and norm_cert(by_id[emp_id].get("cert_number")) == cert_norm))
-                    if occupied_by_other:
-                        errors.append({"index": idx, "reason": f"Duplicate certificate: {cert}"})
-                        skipped += 1
-                        continue
+                if cert is not None and cert != "":
+                    raw_cert = str(cert).strip()
+                    # Treat pandas NaN/None-like and blank as empty -> skip checks
+                    if raw_cert and raw_cert.lower() not in ("nan", "none"):
+                        if not cert_re.match(raw_cert):
+                            errors.append({"index": idx, "reason": f"Invalid certificate format: {raw_cert}"})
+                            skipped += 1
+                            continue
+                        cert_norm = norm_cert(raw_cert)
+                        # for append: ensure not in existing; for upsert: allow if belongs to same id
+                        occupied_by_other = cert_norm in seen_certs and (not (emp_id in by_id and norm_cert(by_id[emp_id].get("cert_number")) == cert_norm))
+                        if occupied_by_other:
+                            errors.append({"index": idx, "reason": f"Duplicate certificate: {raw_cert}"})
+                            skipped += 1
+                            continue
+                        # Reserve this certificate to prevent duplicates within the same import batch
+                        seen_certs.add(cert_norm)
 
                 if emp_id in by_id:
                     if mode == "append":
@@ -286,8 +304,11 @@ def create_app():
                         "cert_number": emp.get("cert_number") or ""
                     }
                     added += 1
-                if emp.get("cert_number"):
-                    seen_certs.add(norm_cert(emp.get("cert_number")))
+                # Track certificate used in this batch, ignoring blanks/NaN
+                if emp.get("cert_number") is not None:
+                    rc = str(emp.get("cert_number")).strip()
+                    if rc and rc.lower() not in ("nan", "none"):
+                        seen_certs.add(norm_cert(rc))
 
             # Save
             store.save_all(list(by_id.values()))

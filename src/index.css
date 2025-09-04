@@ -7,7 +7,7 @@ html, body, #root {
   height: 100%;
 }
 body {
-  @apply text-gray-900 bg-gradient-to-br from-gray-50 via-white to-gray-100;
+  @apply text-ink-900 bg-background;
 }
 
 /* Subtle focus styles */

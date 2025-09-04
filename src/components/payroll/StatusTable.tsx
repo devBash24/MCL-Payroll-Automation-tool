@@ -32,7 +32,7 @@ export const StatusTable: React.FC = () => {
             <ProgressBar value={done} max={total} label={label} />
           </div>
           <button
-            className="rounded bg-gray-900 px-3 py-1.5 text-white text-sm hover:bg-gray-800"
+            className="rounded bg-brand-600 px-3 py-1.5 text-white text-sm hover:bg-brand-700"
             onClick={parseAll}
           >
             {processing ? 'Processing…' : 'Parse Files'}

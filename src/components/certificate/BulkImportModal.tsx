@@ -69,7 +69,7 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onDone }) =>
           <button className="ml-auto rounded border px-2 py-1" onClick={downloadTemplate}>Download Template</button>
         </div>
         <div className="pt-2">
-          <button className={`rounded px-3 py-2 text-white ${busy ? 'bg-gray-400' : 'bg-gray-900 hover:bg-gray-800'}`} disabled={busy} onClick={runImport}>
+          <button className={`rounded px-3 py-2 text-white ${busy ? 'bg-gray-400' : 'bg-brand-600 hover:bg-brand-700'}`} disabled={busy} onClick={runImport}>
             {busy ? 'Importing…' : 'Import'}
           </button>
         </div>
