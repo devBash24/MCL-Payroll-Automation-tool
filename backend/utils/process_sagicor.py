@@ -7,10 +7,8 @@ import sys
 
 try:
     import win32com.client  # type: ignore
-    import pywintypes  # type: ignore
 except Exception:  # pragma: no cover - optional, only on Windows
     win32com = None
-    pywintypes = None
 
 
 class Sagicor:

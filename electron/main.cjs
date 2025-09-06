@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron')
+const { app, BrowserWindow, ipcMain, Notification } = require('electron')
 const fs = require('fs')
 const path = require('path')
 const url = require('url')
@@ -12,6 +12,42 @@ let mainWindow = null
 let backendProcess = null;
 let backendPort = null;
 const BACKEND_HOST = '127.0.0.1';
+
+// Windows taskbar grouping & notifications: set App User Model ID
+try {
+  if (process.platform === 'win32') {
+    let appUserModelId = 'com.example.payroll-automation-tool';
+    try {
+      const pkg = require('../package.json');
+      if (pkg && pkg.build && pkg.build.appId) appUserModelId = pkg.build.appId;
+    } catch {}
+    app.setAppUserModelId(appUserModelId);
+  }
+} catch {}
+
+// Resolve a resource path for packaged/dev
+function resolveAssetPath(...parts) {
+  try {
+    if (app.isPackaged) return path.join(process.resourcesPath, ...parts);
+  } catch {}
+  return path.join(__dirname, '..', ...parts);
+}
+
+function showTestNotification(opts) {
+  try {
+    if (!Notification || !Notification.isSupported()) return false;
+    const n = new Notification({
+      title: (opts && opts.title) || 'Payroll Automation Tool',
+      body: (opts && opts.body) || 'Notifications are configured and working.',
+      icon: resolveAssetPath('assets', 'icon.png'),
+      silent: true,
+    });
+    n.show();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function waitForBackend(url, timeout = 30000) {
   const start = Date.now();
@@ -175,7 +211,7 @@ async function createWindow() {
       nodeIntegration: false,
       preload: path.join(__dirname, 'preload.cjs'),
     },
-    show: false, // Keep hidden until backend is ready
+    show: false, // Keep hidden until backend is ready\\n    icon: iconPath
   })
 
   try {
@@ -525,8 +561,22 @@ ipcMain.handle('restart-backend', async () => {
 });
 
 
+// Allow renderer to trigger a test notification
+ipcMain.handle('notify-test', async (event, payload) => {
+  const ok = showTestNotification(payload && typeof payload === 'object' ? payload : undefined);
+  return { ok };
+});
 
-app.whenReady().then(createWindow)
+
+
+app.whenReady().then(() => {
+  // Create the main window first
+  createWindow();
+  // Fire a sample notification on Windows to verify AppUserModelID wiring
+  if (process.platform === 'win32') {
+    setTimeout(() => { try { showTestNotification({ body: 'Welcome! Notifications are enabled.' }); } catch {} }, 700);
+  }
+})
 
 app.on('window-all-closed', () => {
   // Ensure backend is stopped when all windows close
@@ -543,3 +593,5 @@ app.on('before-quit', stopBackend)
 app.on('will-quit', stopBackend)
 process.on('exit', stopBackend)
 process.on('SIGINT', stopBackend)
+
+

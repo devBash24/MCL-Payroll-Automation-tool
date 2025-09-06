@@ -11,7 +11,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "electron": "electron .",
-    "backend:bundle": "python -m PyInstaller --noconfirm --clean --onefile --name backend --distpath backend/dist --workpath backend/build --specpath backend backend/app.py",
+    "backend:bundle": "node -e \"const fs=require('fs');try{fs.rmSync('backend/dist',{recursive:true,force:true})}catch{};try{fs.rmSync('backend/build',{recursive:true,force:true})}catch{}\" && python -m PyInstaller --noconfirm --clean --onefile --name backend --distpath backend/dist --workpath backend/build --specpath backend backend/app.py",
     "dist": "npm run backend:bundle && vite build && electron-builder -c.directories.output=\"%LOCALAPPDATA%\\proto-build\"",
     "dist:dir": "npm run backend:bundle && vite build && electron-builder --dir -c.directories.output=\"%LOCALAPPDATA%\\proto-build\""
   },
@@ -37,7 +37,7 @@
     "wait-on": "^7.2.0"
   },
   "build": {
-    "appId": "com.example.payroll-automation-tool",
+    "appId": "com.offbeat_innovations.payroll-automation-tool",
     "productName": "Payroll Automation Tool",
     "copyright": "Copyright \u00a9 2025 Bash John",
     "directories": {
@@ -46,6 +46,7 @@
     "files": [
       "electron/**/*",
       "dist/**/*",
+      "assets/**/*",
       "package.json"
     ],
     "extraResources": [
@@ -62,7 +63,8 @@
       "target": "dmg"
     },
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "assets/icon.png"
     },
     "linux": {
       "target": "AppImage"

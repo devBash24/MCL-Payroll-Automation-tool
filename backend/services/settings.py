@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from dataclasses import dataclass, asdict
 from typing import Any, Dict
 
@@ -32,6 +33,59 @@ class SettingsService:
         self._settings_path = settings_path
         os.makedirs(self._data_dir, exist_ok=True)
 
+    def _abs(self, p: str) -> str:
+        try:
+            return os.path.abspath(p)
+        except Exception:
+            return p
+
+    def _inside_data_dir(self, p: str) -> bool:
+        try:
+            return self._abs(p).startswith(self._abs(self._data_dir) + os.sep)
+        except Exception:
+            return False
+
+    def _coerce_paths(self, s: Settings) -> Settings:
+        """Ensure employee_data_path and logs_path reside under self._data_dir.
+
+        If a legacy path points outside data_dir and exists, copy it into data_dir.
+        """
+        desired_emp = os.path.join(self._data_dir, "employees.json")
+        desired_log = os.path.join(self._data_dir, "logs.txt")
+
+        emp = (s.employee_data_path or "").strip() or desired_emp
+        log = (s.logs_path or "").strip() or desired_log
+
+        # Employee path
+        if not self._inside_data_dir(emp) or self._abs(emp) != self._abs(desired_emp):
+            try:
+                if os.path.exists(emp) and not os.path.exists(desired_emp):
+                    # Migrate legacy file
+                    shutil.copyfile(emp, desired_emp)
+            except Exception:
+                pass
+            emp = desired_emp
+
+        # Logs path
+        if not self._inside_data_dir(log) or self._abs(log) != self._abs(desired_log):
+            try:
+                if os.path.exists(log) and not os.path.exists(desired_log):
+                    shutil.copyfile(log, desired_log)
+            except Exception:
+                pass
+            log = desired_log
+
+        if emp != s.employee_data_path or log != s.logs_path:
+            return Settings(
+                min_employee_rate=s.min_employee_rate,
+                employer_rate=s.employer_rate,
+                auto_save=s.auto_save,
+                employee_data_path=emp,
+                logs_path=log,
+                version=s.version,
+            )
+        return s
+
     def _default_paths(self) -> Dict[str, str]:
         return {
             "employee_data_path": os.path.join(self._data_dir, "employees.json"),
@@ -58,6 +112,15 @@ class SettingsService:
         merged = {**Settings(**self._default_paths()).to_dict(), **raw}
         settings = Settings(**merged)
 
+        # Coerce any legacy absolute paths into the app data directory before touching disk
+        coerced = self._coerce_paths(settings)
+        if coerced != settings:
+            settings = coerced
+            try:
+                atomic_write(self._settings_path, json.dumps(settings.to_dict(), indent=2))
+            except Exception:
+                pass
+
         # Ensure employees file exists as JSON array
         self._ensure_file(settings.employee_data_path, "[]")
         # Ensure logs path exists
@@ -67,10 +130,11 @@ class SettingsService:
 
     def save(self, settings: Settings) -> Settings:
         # Ensure paths exist then write atomically
-        self._ensure_file(settings.employee_data_path, "[]")
-        self._ensure_file(settings.logs_path, "")
-        atomic_write(self._settings_path, json.dumps(settings.to_dict(), indent=2))
-        return settings
+        s = self._coerce_paths(settings)
+        self._ensure_file(s.employee_data_path, "[]")
+        self._ensure_file(s.logs_path, "")
+        atomic_write(self._settings_path, json.dumps(s.to_dict(), indent=2))
+        return s
 
     def update(self, payload: Dict[str, Any]) -> Settings:
         current = self.load()

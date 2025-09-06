@@ -8,8 +8,6 @@ import os
 import io
 import sys
 import socket
-from utils.process_sagicor import process_sagicor_form
-import pandas as pd
 from waitress import serve
 from contextlib import closing
 import json
@@ -17,8 +15,48 @@ import threading
 import queue
 from flask import Response, stream_with_context
 logger = logging.getLogger(__name__)
-# Determine a safe, per-user writable data directory
-APP_NAME = "PayrollTool"
+
+
+# Resolve application directory (works for source and PyInstaller builds)
+def _get_resources_dir() -> str:
+    """Return the Electron resources directory.
+
+    - Packaged: parent of the backend executable directory (..\resources)
+    - Dev (source): <project_root>\resources
+    """
+    try:
+        if getattr(sys, "frozen", False):  # PyInstaller
+            exe_dir = os.path.dirname(sys.executable)
+            # If our exe is under .../resources/backend, prefer the parent .../resources
+            parent = os.path.dirname(exe_dir)
+            if os.path.basename(exe_dir).lower() == "backend":
+                return parent
+            return exe_dir
+    except Exception:
+        pass
+    # Source run: backend/app.py => project root is parent of backend
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    return os.path.join(project_root, "resources")
+
+
+def _get_data_dir() -> str:
+    """Return the resolved data directory, preferring PAYROLL_DATA_DIR when set.
+
+    Electron sets PAYROLL_DATA_DIR to <resources>/data for packaged apps.
+    In dev, fall back to <project_root>/resources/data.
+    """
+    env_dir = os.environ.get("PAYROLL_DATA_DIR")
+    if env_dir:
+        try:
+            p = os.path.abspath(env_dir)
+            os.makedirs(p, exist_ok=True)
+            return p
+        except Exception:
+            pass
+    return os.path.join(_get_resources_dir(), "data")
+
+
+# Removed legacy user-data directory helpers; app data is under resources
 
 def find_free_port(start_port=5001, max_port=6000):
     """Find an available port starting from start_port."""
@@ -50,18 +88,14 @@ def get_backend_port():
 
 
 
-def _get_user_data_dir() -> str:
-    """Return a per-user, writable data directory (cross-platform)."""
-    if os.name == "nt":  # Windows
-        base = os.environ.get("APPDATA") or os.path.expanduser("~")
-        return os.path.join(base, APP_NAME)
-    elif sys.platform == "darwin":  # macOS
-        return os.path.join(os.path.expanduser("~/Library/Application Support"), APP_NAME)
-    else:  # Linux and others
-        return os.path.join(os.path.expanduser("~/.local/share"), APP_NAME)
-
-DATA_DIR = _get_user_data_dir()
+# Choose a writable data directory within the app resources (or PAYROLL_DATA_DIR)
+DATA_DIR = _get_data_dir()
 os.makedirs(DATA_DIR, exist_ok=True)
+# Print data dir for diagnostics in dev/packaged
+try:
+    print(f"DATA_DIR:{DATA_DIR}", flush=True)
+except Exception:
+    pass
 
 # App-managed files (no absolute machine-specific paths)
 SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
@@ -75,8 +109,9 @@ DEFAULT_SETTINGS = {
     "logs_path": os.path.join(DATA_DIR, "logs.txt"),
 }
 
+
 def init_app():
-    # Use SettingsService to manage defaults and files
+    # Use SettingsService to manage defaults and files (handles path coercion)
     svc = SettingsService(DATA_DIR, SETTINGS_PATH)
     settings = svc.load().to_dict()
     return settings
@@ -210,6 +245,8 @@ def create_app():
                     return jsonify(ok=False, message="JSON must be an array"), 400
                 rows = data
             elif ext in (".xlsx", ".xls"):
+                # Lazy import to speed up startup
+                import pandas as pd  # type: ignore
                 try:
                     if ext == ".xlsx":
                         df = pd.read_excel(filepath, engine="openpyxl")
@@ -322,6 +359,8 @@ def create_app():
     @app.route("/api/employees/template", methods=["GET"])  # download xlsx template
     def employees_template():
         try:
+            # Lazy import to speed up startup
+            import pandas as pd  # type: ignore
             cols = ["id", "first_name", "last_name", "company", "cert_number"]
             df = pd.DataFrame(columns=cols)
             df.loc[0] = ["", "", "", "", ""]
@@ -440,11 +479,18 @@ def create_app():
     return app
 
 if __name__ == "__main__":
-    app = create_app()
-    port = get_backend_port()
-    host = os.getenv("BACKEND_HOST", "127.0.0.1")
-    
-    
-    print(f"FLASK_PORT:{port}", flush=True)
-    serve(app, host=host, port=port)
+    try:
+        print("BACKEND_START: initializing app", flush=True)
+        app = create_app()
+        port = get_backend_port()
+        host = os.getenv("BACKEND_HOST", "127.0.0.1")
+        print(f"FLASK_PORT:{port}", flush=True)
+        serve(app, host=host, port=port)
+    except Exception as e:
+        # Surface fatal startup errors to stdout so Electron can display them
+        try:
+            print(f"BACKEND_FATAL: {type(e).__name__}: {e}", flush=True)
+        except Exception:
+            pass
+        raise
  
