@@ -1,13 +1,9 @@
 import React, { useMemo, useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PayrollProvider, usePayroll } from '../context/payrollContext';
-import { PayrollDropzone } from '../components/payroll/Dropzone';
-import { StatusTable } from '../components/payroll/StatusTable';
 import { ResultsTable } from '../components/payroll/ResultsTable';
 import { Stepper } from '../components/payroll/Stepper';
-import { SagicorTable } from '../components/payroll/SagicorTable';
 import { WizardFooter } from '../components/payroll/WizardFooter';
-import ParseSidebar from '../components/payroll/ParseSidebar';
 import type { IPayrollFile } from '../types/types';
 
 interface PerFileState {

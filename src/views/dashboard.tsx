@@ -4,7 +4,6 @@ import { StatsCard } from '../components/view/StatsCard';
 import { Section } from '../components/view/Section';
 import { QuickActions } from '../components/view/QuickActions';
 import { ActivityList } from '../components/view/ActivityList';
-import useGetDashboardStats from '../hooks/useDashboard';
 import { useAppContext } from '../context/appContext';
 
 const IconUser = () => (
@@ -33,16 +32,10 @@ const IconDollar = () => (
 );
 
 export const Dashboard: React.FC = () => {
-  const { dashboardStats } = useAppContext();
+  const { dashboardStats, data } = useAppContext();
   const navigate = useNavigate();
-  const handleGetExcel = async () => {
-    const excel = await window.api?.getExcel();
-    console.log(excel);
-  };
   const exportEmployees = async () => {
     try {
-      // Use app context data by navigating to certificates for richer export; or do simple fetch here
-      // Minimal: trigger the certificates view export by navigation param
       navigate('/certificates');
     } catch (e) {}
   };
@@ -55,7 +48,6 @@ export const Dashboard: React.FC = () => {
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight text-gray-900">Dashboard</h1>
-          <p className="mt-1 text-sm text-gray-600">Welcome back! Here's what's happening with your payroll.</p>
         </div>
         <div className="rounded-xl border bg-white/80 px-3 py-2 text-sm text-gray-700 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-white/60">
           <span role="img" aria-label="calendar">📅</span> {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}
@@ -63,73 +55,52 @@ export const Dashboard: React.FC = () => {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatsCard
           icon={<IconUser />}
           title="Total Employees"
           value={dashboardStats.total_employee}
-          subtitle="Active workforce"
           accent="bg-brand-600 text-white"
-          trend="+0%"
-          trendColor="text-emerald-600"
         />
         <StatsCard
           icon={<IconShield />}
           title="With Certificate"
           value={dashboardStats.total_certificate}
-          subtitle="Compliant employees"
           accent="bg-emerald-600 text-white"
-          trend="100.0%"
-          trendColor="text-emerald-600"
         />
         <StatsCard
           icon={<IconAlert />}
           title="Without Certificate"
           value={dashboardStats.total_employee - dashboardStats.total_certificate}
-          subtitle="Needs attention"
           accent="bg-amber-500 text-white"
-          trend="0.0%"
-          trendColor="text-gray-500"
-        />
-        <StatsCard
-          icon={<IconDollar />}
-          title="Companies"
-          value={dashboardStats.total_company}
-          subtitle="Active companies"
-          accent="bg-violet-600 text-white"
-          trend="352 max"
-          trendColor="text-emerald-600"
         />
       </div>
 
       {/* Main grid */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <Section title="Quick Actions" action={<button className="rounded-lg border px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50">+</button>} className="xl:col-span-1">
+        <Section title="Quick Actions"  className="xl:col-span-1">
           <QuickActions
             items={[
               { icon: <IconUser />, label: 'Add Employee', description: 'Create profile', color: 'bg-brand-600 text-white', onClick: goAddEmployee },
               { icon: <IconDollar />, label: 'Process Payroll', description: 'Run cycle', color: 'bg-emerald-600 text-white', onClick: goProcessPayroll },
               { icon: <IconShield />, label: 'Upload Certificate', description: 'Bulk import', color: 'bg-violet-600 text-white', onClick: goUploadCertificate },
-              { icon: <IconAlert />, label: 'Generate Report', description: 'Export data', color: 'bg-amber-500 text-white', onClick: exportEmployees },
+              { icon: <IconAlert />, label: 'Export Employee Data', description: 'Export data', color: 'bg-amber-500 text-white', onClick: exportEmployees },
             ]}
           />
         </Section>
 
-        <Section title="Recent Activity" action={<span className="text-gray-400">~</span>} className="xl:col-span-2">
+        <Section title="Company List" action={<span className="text-gray-400">#</span>} className="xl:col-span-2">
           <ActivityList
-            items={[
-              { label: 'New employee added', ago: '2 hours ago', color: 'bg-blue-500' },
-              { label: 'Payroll processed', ago: '1 day ago', color: 'bg-emerald-500' },
-              { label: 'Certificate updated', ago: '2 days ago', color: 'bg-violet-500' },
-              { label: 'Settings modified', ago: '3 days ago', color: 'bg-amber-500' },
-            ]}
+            companies={Array.from(
+              data.reduce((map, item) => {
+                const key = (item.company || 'Unknown').toUpperCase();
+                map.set(key, (map.get(key) || 0) + 1);
+                return map;
+              }, new Map<string, number>())
+            )
+              .map(([name, count]) => ({ name, count }))
+              .sort((a, b) => b.count - a.count)}
           />
-          <div className="mt-4 text-center">
-            <button className="rounded-lg border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">View All Activity</button>
-          </div>
-        </Section>
-        <Section title="Excel" action={<button className="rounded-lg border px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50">+</button>} className="xl:col-span-1">
-          <button className="rounded-lg border px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50" onClick={handleGetExcel}>Get Excel</button>
         </Section>
       </div>
     </div>

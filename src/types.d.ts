@@ -51,7 +51,6 @@ declare global {
             updateSettings: (payload: Partial<import('./types/types').IAppSettings>) => Promise<any>;
             getBackendStatus: () => Promise<BackendStatus>;
             restartBackend: () => Promise<{ ok: boolean; error?: string }>;
-            getExcel: () => Promise<any>;
         };
     }
 }
