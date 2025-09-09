@@ -83,24 +83,42 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
 
     const updateDataAndSync = async (newData: IAppData[]) => {
         setData(newData);
+        
+        if (!backendReady) {
+            console.warn('Backend not ready, skipping sync');
+            return;
+        }
+        
         try {
-            await window.api?.updateEmployeeData(newData);
+            console.log('Syncing data to backend:', newData.length, 'employees');
+            const result = await window.api?.updateEmployeeData(newData);
+            console.log('Data sync result:', result);
+            if (result && !result.ok) {
+                console.error('Backend returned error:', result.message);
+                // Optionally revert the state change if backend failed
+                // setData(data); // Revert to previous state
+            }
         } catch (error) {
             console.error('Failed to sync data to backend:', error);
+            // Optionally revert the state change if API call failed
+            // setData(data); // Revert to previous state
         }
     };
 
     const addEmployee = async (employee: IAppData) => {
+        console.log('Adding employee, backend ready:', backendReady);
         const newData = [...data, employee];
         await updateDataAndSync(newData);
     };
 
     const updateEmployee = async (employee: IAppData) => {
+        console.log('Updating employee, backend ready:', backendReady);
         const newData = data.map(emp => emp.id === employee.id ? employee : emp);
         await updateDataAndSync(newData);
     };
 
     const deleteEmployee = async (employeeId: string) => {
+        console.log('Deleting employee, backend ready:', backendReady);
         const newData = data.filter(emp => emp.id !== employeeId);
         await updateDataAndSync(newData);
     };

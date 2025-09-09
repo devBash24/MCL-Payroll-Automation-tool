@@ -40,6 +40,8 @@ declare global {
         api?: {
             fetchAppData: () => Promise<any>;
             fetchEmployeeData: (queryParams?: EmployeeQueryParams) => Promise<EmployeeApiResponse>;
+            fetchEmployees: () => Promise<IAppData[]>;
+            getSettings: () => Promise<import('./types/types').IAppSettings | null>;
             updateEmployeeData: (data: IAppData[]) => Promise<any>;
             openFilesDialog: () => Promise<string[]>;
             openSagicorFormsDialog: () => Promise<string[]>;

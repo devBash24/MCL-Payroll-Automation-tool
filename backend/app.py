@@ -3,7 +3,6 @@ from flask_cors import CORS
 from services.settings import SettingsService, Settings
 from services.store import JsonEmployeeStore
 import logging
-from utils.parse_csv import parse_csv_data
 import os
 import io
 import sys
@@ -375,6 +374,8 @@ def create_app():
     @app.route("/api/parse-csv", methods=["POST"])
     def parse_csv():
         try:
+            # Lazy import to avoid pandas overhead at startup
+            from utils.parse_csv import parse_csv_data
             payload = request.get_json(silent=True) or {}
             filepath = payload.get("filepath")
             resp, status = parse_csv_data(filepath, store.get_all(), settings_svc.load().to_dict())
@@ -494,3 +495,4 @@ if __name__ == "__main__":
             pass
         raise
  
+

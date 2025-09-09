@@ -12,7 +12,7 @@ import useCertificates from '../hooks/useCertificates';
 import type { IAppData } from '../types/types';
 
 export const CertificatesView: React.FC = () => {
-  const { data, addEmployee, updateEmployee, deleteEmployee } = useAppContext();
+  const { data, addEmployee, updateEmployee, deleteEmployee, refreshAppData } = useAppContext();
   const toast = useToast();
   
   const {
@@ -71,9 +71,11 @@ export const CertificatesView: React.FC = () => {
   const handleSaveEmployee = async (employee: IAppData) => {
     try {
       if (selectedEmployee) {
+        console.log('Updating employee:', employee);
         await updateEmployee(employee);
         toast.success('Employee Updated', `${employee.first_name} ${employee.last_name} has been updated successfully.`);
       } else {
+        console.log('Adding employee:', employee);
         await addEmployee(employee);
         toast.success('Employee Added', `${employee.first_name} ${employee.last_name} has been added successfully.`);
       }

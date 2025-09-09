@@ -217,7 +217,7 @@ async function createWindow() {
   try {
     // Start backend first and wait for it to be ready
     console.log('🚀 Starting Flask backend...');
-    await startBackend();
+    startBackend().catch((e) => console.error('Backend start error:', e));
     console.log('✅ Backend is ready, loading frontend...');
 
     // Load the frontend once backend is confirmed ready
@@ -593,5 +593,8 @@ app.on('before-quit', stopBackend)
 app.on('will-quit', stopBackend)
 process.on('exit', stopBackend)
 process.on('SIGINT', stopBackend)
+
+
+
 
 
