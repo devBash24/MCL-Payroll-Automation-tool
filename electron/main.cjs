@@ -33,22 +33,6 @@ function resolveAssetPath(...parts) {
   return path.join(__dirname, '..', ...parts);
 }
 
-function showTestNotification(opts) {
-  try {
-    if (!Notification || !Notification.isSupported()) return false;
-    const n = new Notification({
-      title: (opts && opts.title) || 'Payroll Automation Tool',
-      body: (opts && opts.body) || 'Notifications are configured and working.',
-      icon: resolveAssetPath('assets', 'icon.png'),
-      silent: true,
-    });
-    n.show();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function waitForBackend(url, timeout = 30000) {
   const start = Date.now();
   return new Promise((resolve, reject) => {
@@ -212,6 +196,7 @@ async function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
     },
     show: false, // Keep hidden until backend is ready\\n    icon: iconPath
+    autoHideMenuBar:true
   })
 
   try {
@@ -594,10 +579,6 @@ ipcMain.handle('notify-test', async (event, payload) => {
 app.whenReady().then(() => {
   // Create the main window first
   createWindow();
-  // Fire a sample notification on Windows to verify AppUserModelID wiring
-  if (process.platform === 'win32') {
-    setTimeout(() => { try { showTestNotification({ body: 'Welcome! Notifications are enabled.' }); } catch {} }, 700);
-  }
 })
 
 app.on('window-all-closed', () => {

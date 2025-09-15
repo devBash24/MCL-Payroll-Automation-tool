@@ -25,7 +25,8 @@ export const FilterBar: React.FC<Props> = ({ filters, companies, onChange, onCle
   const companyOptions = useMemo(() => ['All Companies', ...companies], [companies]);
 
   return (
-    <div className="sticky top-14 z-20 -mt-2 mb-2 rounded-xl border bg-white/90 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-white/70">
+    // Non-sticky: let the filter bar scroll with content
+    <div className="mb-2 rounded-xl border bg-white/90 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-white/70">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div className="flex items-center">
           <input
@@ -76,4 +77,3 @@ export const FilterBar: React.FC<Props> = ({ filters, companies, onChange, onCle
 };
 
 export default FilterBar;
-

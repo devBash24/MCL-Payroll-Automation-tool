@@ -75,6 +75,8 @@ instance/
 *.xlsx
 *.xls
 *.csv
+data.json
+certificates.json
 
 backend/data.json
 backend/employee_data.json
