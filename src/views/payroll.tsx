@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback, useState } from 'react';
+import React, { useMemo, useCallback, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { PayrollProvider, usePayroll } from '../context/payrollContext';
 import { ResultsTable } from '../components/payroll/ResultsTable';
@@ -782,6 +782,21 @@ const ResultsModal: React.FC<{ activeErrors: { fileId: string; open: boolean } |
   const st = f ? perFile[f.id] : undefined;
   const errors = (f && (perFile[f.id]?.result?.errors || perFile[f.id]?.result?.[1] || [])) || [];
 
+  // Pagination (max 5 items per page)
+  const PAGE_SIZE = 5;
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(errors.length / PAGE_SIZE));
+  const start = (page - 1) * PAGE_SIZE;
+  const pagedErrors = errors.slice(start, start + PAGE_SIZE);
+
+  // Reset or clamp page when file/errors change
+  useEffect(() => {
+    setPage(1);
+  }, [activeErrors?.fileId]);
+  useEffect(() => {
+    if (page > totalPages) setPage(1);
+  }, [errors.length, totalPages]);
+
   return createPortal(
     <div className="fixed inset-0 z-[9999] overflow-y-auto">
       <div className="flex min-h-screen items-center justify-center p-4">
@@ -895,7 +910,7 @@ const ResultsModal: React.FC<{ activeErrors: { fileId: string; open: boolean } |
                         </tr>
                       </thead>
                       <tbody className="bg-white divide-y divide-gray-200">
-                        {errors.map((e: any, idx: number) => (
+                        {pagedErrors.map((e: any, idx: number) => (
                           <tr key={idx} className="hover:bg-gray-50 transition-colors">
                             <td className="px-4 py-3">
                               <div>
@@ -924,6 +939,31 @@ const ResultsModal: React.FC<{ activeErrors: { fileId: string; open: boolean } |
                       </tbody>
                     </table>
                   </div>
+                  {/* Pagination Controls */}
+                  {errors.length > PAGE_SIZE && (
+                    <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200 text-sm">
+                      <div className="text-gray-600">
+                        Showing {start + 1}–{Math.min(start + PAGE_SIZE, errors.length)} of {errors.length}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          className="rounded border border-gray-300 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                          disabled={page <= 1}
+                        >
+                          Prev
+                        </button>
+                        <span className="text-gray-700">Page {page} of {totalPages}</span>
+                        <button
+                          className="rounded border border-gray-300 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                          disabled={page >= totalPages}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
