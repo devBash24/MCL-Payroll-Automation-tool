@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { IPayrollFile, IPayrollRow, IPayrollSummary } from '../types/types';
 
 type WizardStep = 1 | 2 | 3 | 4;
@@ -17,12 +17,40 @@ interface IPayrollContext {
 }
 
 const PayrollContext = createContext<IPayrollContext | null>(null);
+const STORAGE_KEY = 'payroll_wizard_state_v1';
 
 const genId = () => Math.random().toString(36).slice(2);
 
 export const PayrollProvider = ({ children }: { children: React.ReactNode }) => {
-  const [files, setFiles] = useState<IPayrollFile[]>([]);
-  const [step, setStep] = useState<WizardStep>(1);
+  // Initialize from localStorage if present
+  const [files, setFiles] = useState<IPayrollFile[]>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(STORAGE_KEY) : null;
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.files)) return parsed.files as IPayrollFile[];
+    } catch {}
+    return [];
+  });
+  const [step, setStep] = useState<WizardStep>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(STORAGE_KEY) : null;
+      if (!raw) return 1;
+      const parsed = JSON.parse(raw);
+      const s = Number(parsed?.step);
+      return (s >= 1 && s <= 4 ? s : 1) as WizardStep;
+    } catch {}
+    return 1;
+  });
+
+  // Persist to localStorage whenever files/step change
+  useEffect(() => {
+    try {
+      if (typeof window === 'undefined') return;
+      const payload = JSON.stringify({ files, step });
+      window.localStorage.setItem(STORAGE_KEY, payload);
+    } catch {}
+  }, [files, step]);
 
   const addFiles = useCallback((paths: string[]) => {
     setFiles((prev) => {
@@ -44,6 +72,9 @@ export const PayrollProvider = ({ children }: { children: React.ReactNode }) => 
   const clearAll = useCallback(() => {
     setFiles([]);
     setStep(1);
+    try {
+      if (typeof window !== 'undefined') window.localStorage.removeItem(STORAGE_KEY);
+    } catch {}
   }, []);
 
   const computeSummary = useCallback((rowsList: IPayrollRow[]): IPayrollSummary => {
