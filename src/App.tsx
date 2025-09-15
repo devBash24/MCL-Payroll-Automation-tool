@@ -6,7 +6,7 @@ import Dashboard from './views/dashboard';
 import CertificatesView from './views/certificates';
 import SettingsView from './views/settings';
 import HelpView from './views/help';
-import PayrollView from './views/payroll';
+import PayrollView from './views/wizard';
 import { useState } from 'react';
 import { AppProvider } from './context/appContext';
 import { ToastProvider } from './context/toastContext';
@@ -39,7 +39,7 @@ const AppInner: React.FC = () => {
                 <div className="mt-8">
                   <Routes>
                     <Route path="/" element={<Dashboard />} />
-                    <Route path="/payroll" element={<PayrollView />} />
+                    <Route path="/wizard" element={<PayrollView />} />
                     <Route path="/certificates" element={<CertificatesView />} />
                     <Route path="/settings" element={<SettingsView />} />
                     <Route path="/help" element={<HelpView />} />

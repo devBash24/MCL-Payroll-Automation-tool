@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   openBulkEmployeesDialog: () => ipcRenderer.invoke('dialog-open-bulk-employees'),
   bulkImportEmployees: (filepath, mode) => ipcRenderer.invoke('bulk-import-employees', filepath, mode),
   downloadEmployeesTemplate: () => ipcRenderer.invoke('download-employees-template'),
+  exportEmployeesXlsx: () => ipcRenderer.invoke('export-employees-xlsx'),
   parseCsvData: (filepath) => ipcRenderer.invoke('parse-csv-data', filepath),
   openFilesDialog: () => ipcRenderer.invoke('dialog-open-files'),
   openSagicorFormsDialog: () => ipcRenderer.invoke('dialog-open-sagicor-forms'),

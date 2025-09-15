@@ -99,27 +99,34 @@ export const CertificatesView: React.FC = () => {
     }
   };
 
-  const handleExportData = () => {
+  const handleExportData = async () => {
     try {
-      const csvContent = [
-        'First Name,Last Name,Company,Certificate Number',
-        ...data.map(emp => 
-          `${emp.first_name},${emp.last_name},${emp.company},"${emp.cert_number || ''}"`
-        )
-      ].join('\n');
-      
-      const blob = new Blob([csvContent], { type: 'text/csv' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.setAttribute('hidden', '');
-      a.setAttribute('href', url);
-      a.setAttribute('download', 'employees.csv');
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
-      
-      toast.success('Export Complete', `Successfully exported ${data.length} employees to CSV.`);
+      const api = (window as any).api;
+      if (!api || typeof api.exportEmployeesXlsx !== 'function') {
+        // Dev fallback if main process hasn't registered the handler yet
+        const csvContent = [
+          'First Name,Last Name,Company,Certificate Number',
+          ...data.map(emp => `${emp.first_name},${emp.last_name},${emp.company},"${emp.cert_number || ''}"`)
+        ].join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.setAttribute('hidden', '');
+        a.setAttribute('href', url);
+        a.setAttribute('download', 'employees.csv');
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+        toast.info('Exported as CSV', 'Main process not updated yet; exported CSV instead.');
+        return;
+      }
+      const res = await api.exportEmployeesXlsx();
+      if (res?.ok) {
+        toast.success('Export Complete', `Saved to ${res.path}`);
+      } else if (res && res.message !== 'Canceled') {
+        toast.error('Export Failed', String(res?.message || 'Unknown error'));
+      }
     } catch (error) {
       console.error('Failed to export data:', error);
       toast.error('Export Failed', 'Failed to export data. Please try again.');

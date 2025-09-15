@@ -84,7 +84,7 @@ export const Dashboard: React.FC = () => {
               { icon: <IconUser />, label: 'Add Employee', description: 'Create profile', color: 'bg-brand-600 text-white', onClick: goAddEmployee },
               { icon: <IconDollar />, label: 'Process Payroll', description: 'Run cycle', color: 'bg-emerald-600 text-white', onClick: goProcessPayroll },
               { icon: <IconShield />, label: 'Upload Certificate', description: 'Bulk import', color: 'bg-violet-600 text-white', onClick: goUploadCertificate },
-              { icon: <IconAlert />, label: 'Export Employee Data', description: 'Export data', color: 'bg-amber-500 text-white', onClick: exportEmployees },
+              { icon: <IconAlert />, label: 'Export to Excel', description: 'Export as XLSX', color: 'bg-amber-500 text-white', onClick: exportEmployees },
             ]}
           />
         </Section>

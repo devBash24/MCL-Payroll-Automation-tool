@@ -27,8 +27,13 @@ export const CertificateHeader: React.FC<CertificateHeaderProps> = ({
             <button onClick={onBulkImport} className="rounded border px-3 py-1.5 text-sm hover:bg-gray-50">Bulk Import</button>
           )}
           {onExportData && (
-            <button onClick={onExportData} className="rounded border px-3 py-1.5 text-sm hover:bg-gray-50 flex items-center gap-1">
-              <IconDownload /> Export CSV
+            <button
+              onClick={onExportData}
+              className="rounded border border-brand-600 text-brand-700 px-3 py-1.5 text-sm hover:bg-brand-50 flex items-center gap-2"
+            >
+              <IconDownload />
+              <span>Export to Excel</span>
+              <span className="ml-1 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-semibold">XLSX</span>
             </button>
           )}
         </div>

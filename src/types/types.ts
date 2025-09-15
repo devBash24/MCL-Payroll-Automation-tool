@@ -54,3 +54,15 @@ export interface IPayrollSummary {
     total_er: number;
     total_contributions: number;
 }
+
+export interface IPerFileState {
+    formPath?: string;
+    processing?: boolean;
+    error?: string;
+    result?: any;
+    live?: {
+      total: number;
+      index: number;
+    } | null;
+  }
+  

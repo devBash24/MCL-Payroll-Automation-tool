@@ -44,10 +44,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
         />
         <SidebarItem
           collapsed={collapsed}
-          label="Payroll"
+          label="Wizard"
           description="Process Files"
           icon={<IconDoc />}
-          to="/payroll"
+          to="/wizard"
         />
         <SidebarItem
           collapsed={collapsed}

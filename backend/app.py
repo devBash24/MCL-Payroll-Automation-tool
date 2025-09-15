@@ -371,6 +371,32 @@ def create_app():
         except Exception as e:
             return jsonify(ok=False, message="Failed to generate template", details=str(e)), 500
 
+    @app.route("/api/employees/export", methods=["GET"])  # download current employees as xlsx
+    def employees_export():
+        try:
+            import pandas as pd  # type: ignore
+            rows = store.get_all() or []
+            # Normalize to expected columns
+            cols = ["id", "first_name", "last_name", "company", "cert_number"]
+            norm = []
+            for r in rows:
+                if isinstance(r, dict):
+                    norm.append({
+                        "id": r.get("id", ""),
+                        "first_name": r.get("first_name", ""),
+                        "last_name": r.get("last_name", ""),
+                        "company": r.get("company", ""),
+                        "cert_number": r.get("cert_number", ""),
+                    })
+            df = pd.DataFrame(norm, columns=cols)
+            bio = io.BytesIO()
+            with pd.ExcelWriter(bio, engine="openpyxl") as writer:
+                df.to_excel(writer, index=False, sheet_name="Employees")
+            bio.seek(0)
+            return send_file(bio, as_attachment=True, download_name="employees.xlsx", mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        except Exception as e:
+            return jsonify(ok=False, message="Failed to export employees", details=str(e)), 500
+
     @app.route("/api/parse-csv", methods=["POST"])
     def parse_csv():
         try:

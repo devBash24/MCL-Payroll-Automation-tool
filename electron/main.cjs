@@ -455,6 +455,28 @@ ipcMain.handle('download-employees-template', async () => {
   }
 });
 
+ipcMain.handle('export-employees-xlsx', async () => {
+  try {
+    const axios = require('axios');
+    const fs = require('fs');
+    const { dialog } = require('electron');
+    const save = await dialog.showSaveDialog({
+      title: 'Export Employees',
+      defaultPath: 'employees.xlsx',
+      filters: [{ name: 'Excel', extensions: ['xlsx'] }],
+    });
+    if (save.canceled || !save.filePath) return { ok: false, message: 'Canceled' };
+    const resp = await axios.get(`http://${BACKEND_HOST}:${backendPort}/api/employees/export`, { responseType: 'arraybuffer' });
+    fs.writeFileSync(save.filePath, Buffer.from(resp.data), { encoding: 'binary' });
+    return { ok: true, path: save.filePath };
+  } catch (error) {
+    console.error('Failed to export employees:', error);
+    const anyErr = /** @type {any} */ (error);
+    const msg = (anyErr && anyErr.message) || String(anyErr);
+    return { ok: false, message: msg };
+  }
+});
+
 ipcMain.handle('process-sagicor-forms', async (event, formPaths, data) => {
   try {
     const axios = require('axios');
