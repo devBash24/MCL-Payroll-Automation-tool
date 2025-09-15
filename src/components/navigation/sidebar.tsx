@@ -5,10 +5,9 @@ import logo from '../../assets/logo.png';
 
 type SidebarProps = {
   collapsed: boolean;
-  onToggle: () => void;
 };
 
-export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ collapsed}) => {
   const width = collapsed ? 'w-16' : 'w-56';
 
   return (
@@ -26,8 +25,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
           />
           {!collapsed && (
             <div>
-              <div className="text-base font-semibold leading-tight text-ink-900">Payroll Pro</div>
-              <div className="text-xs text-ink-600">Automation Suite</div>
+              <div className="text-base font-semibold leading-tight text-ink-900">Payroll Tool</div>
             </div>
           )}
         </div>
@@ -38,7 +36,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
         <SidebarItem
           collapsed={collapsed}
           label="Dashboard"
-          description="Overview & Analytics"
+          description="Overview"
           icon={<IconGrid />}
           to="/"
         />
@@ -52,7 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
         <SidebarItem
           collapsed={collapsed}
           label="Certificates"
-          description="Manage Compliance"
+          description="Manage Emloyee data"
           icon={<IconCertificate />}
           to="/certificates"
         />

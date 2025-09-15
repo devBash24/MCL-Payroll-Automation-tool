@@ -41,7 +41,7 @@ export const Dashboard: React.FC = () => {
   };
   const goAddEmployee = () => navigate('/certificates?action=add');
   const goUploadCertificate = () => navigate('/certificates?action=bulk');
-  const goProcessPayroll = () => navigate('/payroll');
+  const goProcessPayroll = () => navigate('/wizard');
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
