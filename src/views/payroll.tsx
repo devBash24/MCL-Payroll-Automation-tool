@@ -655,11 +655,11 @@ const PayrollInner: React.FC<{ activeErrors: { fileId: string; open: boolean } |
                 Back
               </button>
               <button
-                onClick={anyParsed ? nextStep : async () => { await parseAll(); }}
-                disabled={!anyParsed && files.length === 0}
+                onClick={nextStep}
+                disabled={!anyParsed}
                 className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {anyParsed ? 'Continue' : 'Parse All Files'}
+                Continue
               </button>
           </div>
           </div>
@@ -785,7 +785,7 @@ const ResultsModal: React.FC<{ activeErrors: { fileId: string; open: boolean } |
   return createPortal(
     <div className="fixed inset-0 z-[9999] overflow-y-auto">
       <div className="flex min-h-screen items-center justify-center p-4">
-        <div className="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm transition-opacity" onClick={() => setActiveErrors(null)}></div>
+        <div className="fixed inset-0 bg-black bg-opacity-50 transition-opacity" onClick={() => setActiveErrors(null)}></div>
         <div className="relative bg-white rounded-xl shadow-2xl max-w-6xl w-full max-h-[95vh] overflow-hidden transform transition-all">
           {/* Modal Header */}
           <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-4">
