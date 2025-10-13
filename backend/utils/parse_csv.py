@@ -1,16 +1,19 @@
 import logging
 import os
 import re
-import pandas as pd
 import zipfile
 from typing import Optional, Dict, List, Tuple, Any
 
 logger = logging.getLogger(__name__)
+
 def parse_pension_data(filepath: str) -> List[list]:
     """Parse spreadsheet (Excel or CSV) and extract rows following the PENS marker.
 
     Returns a list of rows: [employee_str, ee, er, total]
     """
+    # Lazy import pandas only when this function is called
+    import pandas as pd
+    
     ext = os.path.splitext(filepath)[1].lower()
     if ext == ".xlsx":
         # Guard against mislabeled CSVs with .xlsx extension
@@ -76,8 +79,9 @@ def parse_pension_data(filepath: str) -> List[list]:
     return data
 
 
-def _read_csv_as_dataframe(filepath: str) -> pd.DataFrame:
+def _read_csv_as_dataframe(filepath: str):
     """Read CSV with common Windows encodings and Python engine."""
+    import pandas as pd
     try:
         return pd.read_csv(filepath, header=None, encoding="utf-8-sig", engine="python")
     except UnicodeDecodeError:

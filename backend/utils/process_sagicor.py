@@ -1,8 +1,5 @@
 from contextlib import contextmanager
 from typing import Optional, Tuple, List, Dict, Any, Callable
-
-import pandas as pd
-import xlwings as xw
 import sys
 
 try:
@@ -20,6 +17,7 @@ class Sagicor:
     @contextmanager
     def _open_workbook(self):
         """Context manager for handling workbook operations."""
+        import xlwings as xw
         wb = None
         try:
             wb = xw.Book(self.form_path)
@@ -29,15 +27,16 @@ class Sagicor:
                 wb.activate()
                 wb.save()
                 # wb.close()
-    def _detect_header_row(self, sheet: xw.Sheet) -> int:
+    def _detect_header_row(self, sheet) -> int:
         """Detect the header row in the Excel sheet."""
         for index in range(1, 100):
             if sheet.range(f"A{index}").value == "First Name":
                 return index
         raise ValueError("Header row not found.")
 
-    def _read_excel_data(self, sheet: xw.Sheet, header_row: int) -> pd.DataFrame:
+    def _read_excel_data(self, sheet, header_row: int):
         """Read and process Excel data into a DataFrame."""
+        import pandas as pd
         # Use used_range for robustness, then slice from header_row
         used = sheet.used_range.value
         if not used:
@@ -55,7 +54,7 @@ class Sagicor:
         df['__excel_row'] = range(header_row + 1, header_row + 1 + len(df))
         return df
     
-    def _find_cert_column(self, df_excel: pd.DataFrame) -> Optional[str]:
+    def _find_cert_column(self, df_excel) -> Optional[str]:
         """Find the certificate column by scanning headers containing 'cert'."""
         for col in df_excel.columns:
             try:
@@ -79,8 +78,9 @@ class Sagicor:
         # normalize whitespace only (keep '-')
         return s.replace(' ', '')
 
-    def _find_matching_row(self, row: dict, df_excel: pd.DataFrame) -> pd.DataFrame:
+    def _find_matching_row(self, row: dict, df_excel):
         """Find matching rows in Excel data using certificate number (tolerant of dashes)."""
+        import pandas as pd
         cert_col = self._find_cert_column(df_excel)
         if cert_col is None:
             return pd.DataFrame()  # no cert column
@@ -91,7 +91,7 @@ class Sagicor:
         cert_match = df_excel[norm_series == target]
         return cert_match
 
-    def _process_voluntary_percentage(self, sheet: xw.Sheet, row: dict, match_row: pd.Series) -> None:
+    def _process_voluntary_percentage(self, sheet, row: dict, match_row) -> None:
         """Process voluntary percentage differences and update salary.
 
         Uses a tolerance of 0.5 percentage points when comparing.
