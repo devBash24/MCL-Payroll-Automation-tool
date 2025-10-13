@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { IAppData, IAppSettings, IDashboardData } from "../types/types";
 import useGetDashboardStats from "../hooks/useDashboard";
+import { useToast } from "./toastContext";
 
 interface IAppContext {
     data: IAppData[];
@@ -11,6 +12,7 @@ interface IAppContext {
     settings: IAppSettings | null;
     refreshAppData: () => Promise<void>;
     backendReady: boolean;
+    isSyncing: boolean;
 }
 
 
@@ -20,7 +22,9 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     const [data,setData] = useState<IAppData[]>([]);
     const [settings,setSettings] = useState<IAppSettings|null>(null);
     const [backendReady, setBackendReady] = useState(false);
+    const [isSyncing, setIsSyncing] = useState(false);
     const { dashboardStats } = useGetDashboardStats(data);
+    const toast = useToast();
 
     const refreshAppData = async () => {
         try {
@@ -82,26 +86,72 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     }, [backendReady]);
 
     const updateDataAndSync = async (newData: IAppData[]) => {
-        setData(newData);
-        
+        // Check if backend is ready before attempting save
         if (!backendReady) {
-            console.warn('Backend not ready, skipping sync');
-            return;
+            console.error('Backend not ready, cannot save data');
+            toast?.error?.('Backend Not Ready', 'The backend is still starting up. Please wait a moment and try again.');
+            throw new Error('Backend not ready');
         }
+        
+        // Store original data for rollback
+        const originalData = data;
+        
+        // Set syncing state to show loading indicators
+        setIsSyncing(true);
+        
+        let result: any = null;
         
         try {
             console.log('Syncing data to backend:', newData.length, 'employees');
-            const result = await window.api?.updateEmployeeData(newData);
+            
+            // Send data to backend and wait for confirmation
+            result = await window.api?.updateEmployeeData(newData);
             console.log('Data sync result:', result);
+            
+            // Check if backend returned an error
             if (result && !result.ok) {
                 console.error('Backend returned error:', result.message);
-                // Optionally revert the state change if backend failed
-                // setData(data); // Revert to previous state
+                
+                // Parse error message for specific validation errors
+                const errorMessage = result.message || 'Unknown error occurred';
+                const errorDetails = result.details || '';
+                
+                // Show specific error to user
+                if (errorMessage.includes('Duplicate employee id')) {
+                    toast?.error?.('Duplicate Employee ID', errorMessage);
+                } else if (errorMessage.includes('Duplicate certificate')) {
+                    toast?.error?.('Duplicate Certificate', errorMessage);
+                } else if (errorMessage.includes('Invalid certificate format')) {
+                    toast?.error?.('Invalid Certificate Format', errorMessage);
+                } else if (errorMessage.includes('required')) {
+                    toast?.error?.('Missing Required Field', errorMessage);
+                } else {
+                    toast?.error?.('Save Failed', `${errorMessage}${errorDetails ? '\n' + errorDetails : ''}`);
+                }
+                
+                // Don't update UI state - keep original data
+                throw new Error(errorMessage);
             }
+            
+            // Success - update UI with confirmed data
+            setData(newData);
+            console.log('Data successfully synced to backend');
+            
         } catch (error) {
             console.error('Failed to sync data to backend:', error);
-            // Optionally revert the state change if API call failed
-            // setData(data); // Revert to previous state
+            
+            // Show generic error if we haven't already shown a specific one
+            const errorMessage = (error as Error)?.message || String(error);
+            if (!errorMessage.includes('Backend not ready') && !result?.message) {
+                toast?.error?.('Network Error', 'Failed to connect to backend. Please check your connection and try again.');
+            }
+            
+            // Don't update UI - keep original data
+            throw error; // Re-throw so calling code knows it failed
+            
+        } finally {
+            // Always clear syncing state
+            setIsSyncing(false);
         }
     };
 
@@ -131,7 +181,8 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     deleteEmployee,
     settings,
     refreshAppData,
-    backendReady
+    backendReady,
+    isSyncing
   }}>{children}</AppContext.Provider>;
 };
 

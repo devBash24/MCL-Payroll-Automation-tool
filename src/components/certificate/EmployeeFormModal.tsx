@@ -6,7 +6,7 @@ import Modal from '../ui/Modal';
 interface EmployeeFormModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (employee: IAppData) => void;
+  onSave: (employee: IAppData) => Promise<void>;
   employee?: IAppData | null;
   companies: string[];
   existingEmployees: IAppData[];
@@ -30,6 +30,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (employee) {
@@ -44,6 +45,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       });
     }
     setErrors({});
+    setIsSaving(false); // Reset saving state when modal opens/closes
   }, [employee, isOpen]);
 
   const validateForm = () => {
@@ -94,7 +96,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!validateForm()) {
@@ -105,8 +107,54 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       ...formData
     };
 
-    onSave(employeeData);
-    onClose();
+    setIsSaving(true);
+    
+    try {
+      await onSave(employeeData);
+      // Only close modal if save was successful
+      onClose();
+    } catch (error) {
+      // Parse backend validation errors and map to form fields
+      const errorMessage = (error as Error)?.message || String(error);
+      console.error('Save failed:', errorMessage);
+      
+      // Map backend errors to form field errors
+      const newErrors: Record<string, string> = {};
+      
+      if (errorMessage.includes('Duplicate employee id') || errorMessage.includes('employee id') || errorMessage.includes('id')) {
+        newErrors.id = 'This employee ID already exists';
+      }
+      
+      if (errorMessage.includes('Duplicate certificate') || errorMessage.includes('certificate number')) {
+        newErrors.cert_number = 'This certificate number is already in use';
+      }
+      
+      if (errorMessage.includes('Invalid certificate format')) {
+        newErrors.cert_number = 'Invalid format. Use V120-xxxxx or V120-xxxxx-';
+      }
+      
+      if (errorMessage.includes('first_name') || errorMessage.includes('First name')) {
+        newErrors.first_name = 'First name is required';
+      }
+      
+      if (errorMessage.includes('last_name') || errorMessage.includes('Last name')) {
+        newErrors.last_name = 'Last name is required';
+      }
+      
+      if (errorMessage.includes('company') || errorMessage.includes('Company')) {
+        newErrors.company = 'Company is required';
+      }
+      
+      // Set field errors so user can see exactly what's wrong
+      if (Object.keys(newErrors).length > 0) {
+        setErrors(newErrors);
+      }
+      
+      // Don't close modal - let user fix the errors
+      // Toast notification is already shown by context
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleInputChange = (field: keyof IAppData, value: string) => {
@@ -205,24 +253,31 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                 type="text"
                 value={formData.cert_number || ''}
                 onChange={(e) => handleInputChange('cert_number', e.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  errors.cert_number ? 'border-red-300' : 'border-gray-300'
+                }`}
                 placeholder="Enter certificate number (optional)"
               />
+              {errors.cert_number && (
+                <p className="mt-1 text-xs text-red-600">{errors.cert_number}</p>
+              )}
             </div>
 
             <div className="flex gap-3 pt-4">
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                disabled={isSaving}
+                className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="flex-1 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+                disabled={isSaving}
+                className="flex-1 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {employee ? 'Update' : 'Add'} Employee
+                {isSaving ? 'Saving...' : (employee ? 'Update' : 'Add')} Employee
               </button>
             </div>
           </form>

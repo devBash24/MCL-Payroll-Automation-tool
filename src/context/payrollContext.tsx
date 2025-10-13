@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { IPayrollFile, IPayrollRow, IPayrollSummary } from '../types/types';
+import { useToast } from './toastContext';
 
 type WizardStep = 1 | 2 | 3 | 4;
 
@@ -22,6 +23,8 @@ const STORAGE_KEY = 'payroll_wizard_state_v1';
 const genId = () => Math.random().toString(36).slice(2);
 
 export const PayrollProvider = ({ children }: { children: React.ReactNode }) => {
+  const toast = useToast();
+  
   // Initialize from localStorage if present
   const [files, setFiles] = useState<IPayrollFile[]>(() => {
     try {
@@ -97,11 +100,26 @@ export const PayrollProvider = ({ children }: { children: React.ReactNode }) => 
       if (!target) return;
       const resp = await (window as any).api?.parseCsvData(target.path);
       const rows: IPayrollRow[] = Array.isArray(resp?.data) ? resp.data : Array.isArray(resp) ? resp : [];
-      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'done', rows } : f)));
+      
+      if (rows.length === 0) {
+        // No data parsed - could be empty file or wrong format
+        const errorMsg = 'No payroll data found in file';
+        setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error', message: errorMsg } : f)));
+        toast.error('Parse Failed', `${target.name}: ${errorMsg}`);
+      } else {
+        setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'done', rows } : f)));
+        toast.success('Parse Complete', `${target.name}: Parsed ${rows.length} employee records`);
+      }
     } catch (err: any) {
-      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error', message: String(err?.message || err) } : f)));
+      const errorMessage = String(err?.message || err);
+      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error', message: errorMessage } : f)));
+      
+      // Show toast notification with file name and error
+      const target = files.find((f) => f.id === id);
+      const fileName = target?.name || 'File';
+      toast.error('Parse Failed', `${fileName}: ${errorMessage}`);
     }
-  }, [files]);
+  }, [files, toast]);
 
   const parseAll = useCallback(async () => {
     for (const f of files) {

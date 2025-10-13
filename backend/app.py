@@ -126,14 +126,43 @@ def create_app():
     settings_svc = SettingsService(DATA_DIR, SETTINGS_PATH)
     store = JsonEmployeeStore(settings["employee_data_path"]) 
     db = store.get_all()
+    
+    # Configure logging to write errors to log file
+    try:
+        log_file = settings.get("logs_path")
+        if log_file:
+            # Ensure log directory exists
+            log_dir = os.path.dirname(log_file)
+            if log_dir:
+                os.makedirs(log_dir, exist_ok=True)
+            
+            # Set up file handler for logging
+            file_handler = logging.FileHandler(log_file, encoding='utf-8')
+            file_handler.setLevel(logging.ERROR)
+            file_handler.setFormatter(logging.Formatter(
+                '%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+                datefmt='%Y-%m-%d %H:%M:%S'
+            ))
+            
+            # Add handler to root logger so all modules can use it
+            root_logger = logging.getLogger()
+            root_logger.setLevel(logging.INFO)
+            root_logger.addHandler(file_handler)
+            
+            # Also add console handler to see logs in terminal
+            console_handler = logging.StreamHandler()
+            console_handler.setLevel(logging.INFO)
+            console_handler.setFormatter(logging.Formatter('%(levelname)s: %(message)s'))
+            root_logger.addHandler(console_handler)
+            
+            logger.info(f"Logging configured. Errors will be written to: {log_file}")
+    except Exception as e:
+        print(f"Warning: Failed to configure file logging: {e}", flush=True)
 
     @app.route("/api/health", methods=["GET"])
     def health():
         return jsonify(ok=True), 200
 
-    @app.route("/api/hello", methods=["GET"])
-    def hello():
-        return jsonify(ok=True, message="Hello from Flask Bash!")
 
     @app.route("/api/settings", methods=["GET"])
     def get_settings():
@@ -215,9 +244,6 @@ def create_app():
                     if cert_norm in seen_certs:
                         return jsonify(ok=False, message=f"Duplicate certificate number in payload (normalized): {emp.get('cert_number')}"), 400
                     seen_certs.add(cert_norm)
-
-            # Also enforce uniqueness against existing store (optional strictness)
-            # Read existing and ensure no cross-dup when replacing: since we replace all, the in-payload check suffices.
             store.save_all(payload)
             return jsonify(ok=True), 200
         except Exception as e:
@@ -500,8 +526,6 @@ def create_app():
             return resp
         except Exception as e:
             return jsonify({"ok": False, "message": "Failed to start streaming", "details": str(e)}), 500
-
-    # Legacy POST /api/update-settings removed; use PUT /api/settings instead
 
     return app
 

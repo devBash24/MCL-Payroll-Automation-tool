@@ -80,8 +80,18 @@ export const CertificatesView: React.FC = () => {
         toast.success('Employee Added', `${employee.first_name} ${employee.last_name} has been added successfully.`);
       }
     } catch (error) {
+      // Error is already shown by updateDataAndSync in appContext
+      // Just log it here for debugging
       console.error('Failed to save employee:', error);
-      toast.error('Save Failed', 'Failed to save employee. Please try again.');
+      
+      // Only show generic error if it's not already handled by context
+      const errorMessage = (error as Error)?.message || String(error);
+      if (!errorMessage.includes('Backend not ready') && 
+          !errorMessage.includes('Duplicate') && 
+          !errorMessage.includes('Invalid') && 
+          !errorMessage.includes('required')) {
+        toast.error('Save Failed', 'An unexpected error occurred. Please try again.');
+      }
     }
   };
 
@@ -93,8 +103,15 @@ export const CertificatesView: React.FC = () => {
         setShowDeleteModal(false);
         setSelectedEmployee(null);
       } catch (error) {
+        // Error is already shown by updateDataAndSync in appContext
         console.error('Failed to delete employee:', error);
-        toast.error('Delete Failed', 'Failed to delete employee. Please try again.');
+        
+        // Keep modal open on error so user can retry
+        // Only show generic error if it's not already handled by context
+        const errorMessage = (error as Error)?.message || String(error);
+        if (!errorMessage.includes('Backend not ready')) {
+          toast.error('Delete Failed', 'An unexpected error occurred. Please try again.');
+        }
       }
     }
   };

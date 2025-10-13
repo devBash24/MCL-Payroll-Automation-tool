@@ -57,10 +57,10 @@ const AppInner: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <AppProvider>
-      <ToastProvider>
+    <ToastProvider>
+      <AppProvider>
         <AppInner />
-      </ToastProvider>
-    </AppProvider>
+      </AppProvider>
+    </ToastProvider>
   );
 };

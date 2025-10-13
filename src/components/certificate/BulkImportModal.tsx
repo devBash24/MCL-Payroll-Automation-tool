@@ -40,9 +40,22 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onDone }) =>
       const resp = await (window as any).api?.bulkImportEmployees(filePath, mode);
       setResult(resp);
       if (resp?.ok) {
-        toast?.success?.('Import Complete', `Added ${resp.added}, updated ${resp.updated}, skipped ${resp.skipped}`);
-        onDone && onDone();
+        const errorCount = resp.errors?.length || 0;
+        if (errorCount > 0) {
+          // Partial success - some rows had errors
+          toast?.warning?.('Import Completed with Errors', 
+            `Added ${resp.added}, updated ${resp.updated}, skipped ${resp.skipped}. ${errorCount} row(s) had errors - see below for details.`);
+        } else {
+          // Complete success
+          toast?.success?.('Import Complete', 
+            `Added ${resp.added}, updated ${resp.updated}, skipped ${resp.skipped}`);
+        }
+        // Only close modal if there are no errors to review
+        if (errorCount === 0) {
+          onDone && onDone();
+        }
       } else {
+        // Complete failure
         toast?.error?.('Import Failed', String(resp?.message || 'Unknown error'));
       }
     } catch (e: any) {
@@ -74,14 +87,33 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onDone }) =>
           </button>
         </div>
         {result && result.errors && result.errors.length > 0 && (
-          <div className="mt-3 max-h-48 overflow-auto rounded border bg-red-50 p-2 text-xs text-red-800">
-            <div className="font-semibold">Errors</div>
-            <ul className="list-disc pl-5">
-              {result.errors.slice(0, 50).map((e: any, i: number) => (
-                <li key={i}>{`Row ${e.index}: ${e.reason}`}</li>
-              ))}
-              {result.errors.length > 50 && <li>…and more</li>}
-            </ul>
+          <div className="mt-4 rounded-lg border-2 border-red-300 bg-red-50 p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <svg className="h-5 w-5 text-red-600" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+              </svg>
+              <div className="font-semibold text-red-900 text-sm">
+                {result.errors.length} Error{result.errors.length !== 1 ? 's' : ''} Found
+              </div>
+            </div>
+            <div className="max-h-48 overflow-auto rounded bg-white border border-red-200 p-3">
+              <ul className="space-y-2 text-xs text-red-800">
+                {result.errors.slice(0, 50).map((e: any, i: number) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <span className="text-red-500 flex-shrink-0">•</span>
+                    <span><span className="font-medium">Row {e.index}:</span> {e.reason}</span>
+                  </li>
+                ))}
+                {result.errors.length > 50 && (
+                  <li className="text-red-600 font-medium pt-2 border-t border-red-200">
+                    ...and {result.errors.length - 50} more errors
+                  </li>
+                )}
+              </ul>
+            </div>
+            <div className="mt-3 text-xs text-red-700">
+              Please fix these errors in your file and try importing again.
+            </div>
           </div>
         )}
       </div>

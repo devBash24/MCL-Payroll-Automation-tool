@@ -1,7 +1,9 @@
 import type { IPayrollFile,IPerFileState } from '../../types/types';
+import { useToast } from '../../context/toastContext';
 
 
 export const SagicorFileCard: React.FC<{ file: IPayrollFile; perFile: Record<string, IPerFileState>; setPerFile: React.Dispatch<React.SetStateAction<Record<string, IPerFileState>>>; setActiveErrors: React.Dispatch<React.SetStateAction<{ fileId: string; open: boolean } | null>> }> = ({ file, perFile, setPerFile, setActiveErrors }) => {
+    const toast = useToast();
 
     const setFormPath = (id: string, formPath: string) =>
       setPerFile((prev) => ({ ...prev, [id]: { ...prev[id], formPath } }));
@@ -10,18 +12,41 @@ export const SagicorFileCard: React.FC<{ file: IPayrollFile; perFile: Record<str
       setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: true, error: undefined } }));
       try {
         const formPath = perFile[f.id]?.formPath;
-        if (!formPath) throw new Error('Please choose a Sagicor form for this file');
+        if (!formPath) {
+          const errorMsg = 'Please choose a Sagicor form for this file';
+          toast.error('Form Required', errorMsg);
+          throw new Error(errorMsg);
+        }
         const rows = f.rows || [];
         const resp = await (window as any).api?.processSagicorForms([formPath], rows);
+        
         if (resp && resp.ok === false && resp.code === 'EXCEL_NOT_INSTALLED') {
           console.error('Excel is not installed:', resp.message);
+          toast.error('Excel Not Installed', 'Microsoft Excel is required to process Sagicor forms. Please install Excel and try again.');
+          setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], result: resp, processing: false, error: resp.message } }));
         } else if (resp && resp.ok === false) {
           console.error('Failed to process Sagicor:', resp.message);
+          toast.error('Processing Failed', `${f.name}: ${resp.message || 'Unknown error occurred'}`);
+          setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], result: resp, processing: false, error: resp.message } }));
+        } else if (resp && resp.ok) {
+          // Success!
+          const errorCount = resp.errors?.length || 0;
+          if (errorCount > 0) {
+            toast.warning('Processing Complete with Errors', `${f.name}: Completed with ${errorCount} error(s). Click "View Results" to see details.`);
+          } else {
+            toast.success('Processing Complete', `${f.name}: Sagicor form processed successfully!`);
+          }
+          setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], result: resp, processing: false } }));
         }
-        setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], result: resp, processing: false } }));
       } catch (err: any) {
         const msg = String(err?.message || err);
         console.error('Failed to process Sagicor:', msg);
+        
+        // Only show toast if we haven't already shown one
+        if (!msg.includes('Please choose a Sagicor form')) {
+          toast.error('Processing Error', `${f.name}: ${msg}`);
+        }
+        
         setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, error: msg } }));
       }
     };
@@ -29,13 +54,21 @@ export const SagicorFileCard: React.FC<{ file: IPayrollFile; perFile: Record<str
     const processFileLive = async (f: IPayrollFile) => {
       try {
         const formPath = perFile[f.id]?.formPath;
-        if (!formPath) throw new Error('Please choose a Sagicor form for this file');
+        if (!formPath) {
+          const errorMsg = 'Please choose a Sagicor form for this file';
+          toast.error('Form Required', errorMsg);
+          throw new Error(errorMsg);
+        }
         const rows = f.rows || [];
         const status = await (window as any).api?.getBackendStatus();
-        if (!status?.host || !status?.port) throw new Error('Backend not ready');
+        if (!status?.host || !status?.port) {
+          const errorMsg = 'Backend not ready';
+          toast.error('Backend Not Ready', 'The backend server is not responding. Please wait a moment and try again.');
+          throw new Error(errorMsg);
+        }
         const url = `http://${status.host}:${status.port}/api/process-sagicor/stream`;
         setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: true, live: { total: rows.length, index: 0 }, error: undefined } }));
-  
+
         const resp = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -52,8 +85,16 @@ export const SagicorFileCard: React.FC<{ file: IPayrollFile; perFile: Record<str
           if (obj.event === 'row_start') {
             setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], live: { total: obj.total || (prev[f.id]?.live?.total || rows.length), index: obj.index || 0 } } }));
           } else if (obj.event === 'complete') {
+            // Processing complete - show toast
+            const errorCount = obj.errors?.length || 0;
+            if (errorCount > 0) {
+              toast.warning('Processing Complete with Errors', `${f.name}: Completed with ${errorCount} error(s). Click "View Results" to see details.`);
+            } else {
+              toast.success('Processing Complete', `${f.name}: Sagicor form processed successfully!`);
+            }
             setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, result: { ok: obj.ok, summary: obj.summary, errors: obj.errors }, live: null } }));
           } else if (obj.event === 'error') {
+            toast.error('Processing Error', `${f.name}: ${obj.message || 'Stream error'}`);
             setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, error: String(obj.message || 'Stream error'), live: null } }));
           }
         };
@@ -75,7 +116,14 @@ export const SagicorFileCard: React.FC<{ file: IPayrollFile; perFile: Record<str
           }
         }
       } catch (err: any) {
-        setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, error: String(err?.message || err), live: null } }));
+        const msg = String(err?.message || err);
+        
+        // Only show toast if we haven't already shown one
+        if (!msg.includes('Please choose a Sagicor form') && !msg.includes('Backend not ready')) {
+          toast.error('Processing Error', `${f.name}: ${msg}`);
+        }
+        
+        setPerFile((prev) => ({ ...prev, [f.id]: { ...prev[f.id], processing: false, error: msg, live: null } }));
       }
     };
   
