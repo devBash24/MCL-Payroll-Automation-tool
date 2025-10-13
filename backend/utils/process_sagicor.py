@@ -2,11 +2,6 @@ from contextlib import contextmanager
 from typing import Optional, Tuple, List, Dict, Any, Callable
 import sys
 
-try:
-    import win32com.client  # type: ignore
-except Exception:  # pragma: no cover - optional, only on Windows
-    win32com = None
-
 
 class Sagicor:
     def __init__(self, form_path:str):
@@ -18,21 +13,25 @@ class Sagicor:
     def _open_workbook(self):
         """Context manager for handling workbook operations."""
         import xlwings as xw
+        # Use hidden Excel instance for faster performance (no UI overhead)
+        app = xw.App(visible=False, add_book=False)
         wb = None
         try:
-            wb = xw.Book(self.form_path)
+            wb = app.books.open(self.form_path)
             yield wb
         finally:
             if wb:
-                wb.activate()
                 wb.save()
-                # wb.close()
+                wb.close()
+            if app:
+                app.quit()
     def _detect_header_row(self, sheet) -> int:
         """Detect the header row in the Excel sheet."""
-        for index in range(1, 100):
+        # Check first 20 rows (most Sagicor forms have header within first 10)
+        for index in range(1, 21):
             if sheet.range(f"A{index}").value == "First Name":
                 return index
-        raise ValueError("Header row not found.")
+        raise ValueError("Header row with 'First Name' not found in first 20 rows.")
 
     def _read_excel_data(self, sheet, header_row: int):
         """Read and process Excel data into a DataFrame."""
@@ -211,44 +210,40 @@ def process_sagicor_form(form_path: str, data: List[Dict[str, Any]]) -> Dict[str
 
     Returns { ok, summary, errors }
     """
-    # Proactively check that Microsoft Excel is available on this machine.
-    # xlwings requires Excel (via COM on Windows). Without Excel installed,
-    # attempting to open the workbook will raise a COM error that isn't
-    # very user-friendly, so we detect and return a clear message.
-    def _excel_available() -> Tuple[bool, str]:
-        # Only meaningful on Windows; other OSes are not supported for this flow
-        if sys.platform != "win32":
-            # If ever supported elsewhere, adjust accordingly
-            return False, "Microsoft Excel is required and only supported on Windows"
-        # Prefer a light COM probe to avoid starting a full xlwings App when missing
-        try:
-            if win32com is None:
-                return False, "Python Win32 COM bindings not available"
-            app = win32com.Dispatch("Excel.Application")  # type: ignore[attr-defined]
-            try:
-                app.Quit()
-            except Exception:
-                pass
-            return True, ""
-        except Exception as e:
-            # Typical when Excel is not installed: com_error Invalid class string
-            return False, str(e)
-
-    ok_excel, excel_err = _excel_available()
-    if not ok_excel:
-        return {
-            "ok": False,
-            "code": "EXCEL_NOT_INSTALLED",
-            "message": "Microsoft Excel is not installed. Please install Excel to process Sagicor forms.",
-            "details": excel_err,
-        }
+    # Validate inputs
     if not form_path:
         return {"ok": False, "message": "Form path is required"}
     if not isinstance(data, list):
         return {"ok": False, "message": "Data must be an array"}
-    sagicor = Sagicor(form_path)
-    summary, errors = sagicor.process_form(data)
-    return {"ok": True, "summary": summary, "errors": errors}
+    
+    # Process form - let Excel errors propagate naturally with clear messages
+    try:
+        sagicor = Sagicor(form_path)
+        summary, errors = sagicor.process_form(data)
+        return {"ok": True, "summary": summary, "errors": errors}
+    except Exception as e:
+        error_msg = str(e)
+        # Detect Excel-related errors and provide helpful messages
+        if "excel" in error_msg.lower() or "com" in error_msg.lower():
+            if sys.platform != "win32":
+                return {
+                    "ok": False,
+                    "code": "EXCEL_NOT_SUPPORTED",
+                    "message": "Microsoft Excel is required and only supported on Windows",
+                    "details": error_msg
+                }
+            return {
+                "ok": False,
+                "code": "EXCEL_NOT_INSTALLED",
+                "message": "Microsoft Excel is not installed or not accessible. Please install Excel to process Sagicor forms.",
+                "details": error_msg
+            }
+        # Other errors
+        return {
+            "ok": False,
+            "message": f"Error processing Sagicor form: {error_msg}",
+            "details": error_msg
+        }
 
 
 
