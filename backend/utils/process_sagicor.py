@@ -13,8 +13,8 @@ class Sagicor:
     def _open_workbook(self):
         """Context manager for handling workbook operations."""
         import xlwings as xw
-        # Use hidden Excel instance for faster performance (no UI overhead)
-        app = xw.App(visible=False, add_book=False)
+        #TODO: Use hidden Excel instance for faster performance (no UI overhead)
+        app = xw.App(visible=True, add_book=False)
         wb = None
         try:
             wb = app.books.open(self.form_path)

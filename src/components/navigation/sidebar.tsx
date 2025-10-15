@@ -1,6 +1,5 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import logo from '../../assets/logo.png';
 
 
 type SidebarProps = {
@@ -18,16 +17,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed}) => {
       {/* Brand / Header */}
       <div className="flex items-center px-3 pt-4 pb-2">
         <div className="flex items-center gap-3">
-          <img
-            src={logo}
-            alt="Payroll Pro"
-            className="h-9 w-9 rounded-xl object-contain bg-white shadow"
-          />
-          {!collapsed && (
+          {!collapsed? 
+          (
             <div>
-              <div className="text-base font-semibold leading-tight text-ink-900">Payroll Tool</div>
+            <div className="text-base font-semibold leading-tight text-ink-900">Payroll Tool</div>
+          </div>
+          ):
+          (
+            <div>
+              <div className="text-base font-semibold leading-tight text-ink-900">PT</div>
             </div>
-          )}
+          )
+          }
         </div>
       </div>
 

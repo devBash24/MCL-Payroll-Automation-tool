@@ -12,7 +12,7 @@ const HelpView: React.FC = () => {
       <div className="rounded-2xl border bg-white p-5 shadow-sm">
         <h2 className="text-lg font-semibold text-gray-900">Quick Start</h2>
         <ol className="mt-3 space-y-2 text-sm text-gray-700 list-decimal pl-5">
-          <li>Go to <Link to="/payroll" className="text-blue-600 underline">Payroll</Link>, add payroll files, then Parse.</li>
+          <li>Go to <Link to="/payroll" className="text-blue-600 underline">Wizard</Link>, add payroll files, then Parse.</li>
           <li>Review results and fix any issues.</li>
           <li>Open the Sagicor section, choose your Excel template, and Process.</li>
           <li>Manage employees and certificates in <Link to="/certificates" className="text-blue-600 underline">Certificates</Link>.</li>
